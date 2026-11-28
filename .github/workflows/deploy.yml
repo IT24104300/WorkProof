@@ -1,0 +1,12 @@
+name: Deploy
+
+# Placeholder until Phase 4 (staging + production deploy). Hosting region and provider
+# are still open decisions (see docs/adr/0001-phase-0-decisions.md).
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Deployment is not configured yet (Phase 4)."

@@ -1,0 +1,27 @@
+# dependencies
+node_modules
+
+# build output
+.next
+dist
+out
+*.tsbuildinfo
+next-env.d.ts
+
+# tooling caches
+.turbo
+coverage
+playwright-report
+test-results
+
+# env files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea

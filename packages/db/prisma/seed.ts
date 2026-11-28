@@ -1,0 +1,131 @@
+/**
+ * Seed: permissions, system roles, and one demo tenant (Phase 0).
+ * Safe to run more than once. Local/dev data only (spec §11: synthetic data only).
+ *
+ *   pnpm db:seed
+ */
+import { hash } from '@node-rs/argon2';
+import { PrismaClient } from '@prisma/client';
+import { PERMISSIONS, SYSTEM_ROLES, type SystemRoleKey } from '@workproof/shared';
+
+const prisma = new PrismaClient();
+
+const DEMO = {
+  tenantSlug: 'demo-services',
+  tenantName: 'Demo Services (Pvt) Ltd',
+  ownerEmail: 'owner@demo.workproof.local',
+  ownerName: 'Demo Owner',
+  // Local-only demo password. Never seed real credentials.
+  ownerPassword: 'demo-password-123',
+};
+
+async function seedPermissions() {
+  for (const [key, description] of Object.entries(PERMISSIONS)) {
+    await prisma.permission.upsert({
+      where: { key },
+      update: { description },
+      create: { key, description },
+    });
+  }
+  const all = await prisma.permission.findMany();
+  return new Map(all.map((p) => [p.key, p.id]));
+}
+
+async function seedSystemRoles(permissionIds: Map<string, string>) {
+  const roleIds = new Map<SystemRoleKey, string>();
+  for (const [key, def] of Object.entries(SYSTEM_ROLES) as [
+    SystemRoleKey,
+    (typeof SYSTEM_ROLES)[SystemRoleKey],
+  ][]) {
+    // System roles have tenant_id NULL, so look them up by key rather than the compound unique.
+    const existing = await prisma.role.findFirst({ where: { tenantId: null, key } });
+    const role = existing
+      ? await prisma.role.update({ where: { id: existing.id }, data: { name: def.name } })
+      : await prisma.role.create({ data: { key, name: def.name, isSystemRole: true } });
+
+    await prisma.rolePermission.deleteMany({ where: { roleId: role.id } });
+    await prisma.rolePermission.createMany({
+      data: def.permissions.map((p) => ({ roleId: role.id, permissionId: permissionIds.get(p)! })),
+    });
+    roleIds.set(key, role.id);
+  }
+  return roleIds;
+}
+
+async function seedDemoTenant(roleIds: Map<SystemRoleKey, string>) {
+  const tenant = await prisma.tenant.upsert({
+    where: { slug: DEMO.tenantSlug },
+    update: {},
+    create: {
+      slug: DEMO.tenantSlug,
+      name: DEMO.tenantName,
+      countryCode: 'LK',
+      timezone: 'Asia/Colombo',
+      baseCurrency: 'LKR',
+    },
+  });
+
+  const owner = await prisma.user.upsert({
+    where: { email: DEMO.ownerEmail },
+    update: {},
+    create: {
+      email: DEMO.ownerEmail,
+      name: DEMO.ownerName,
+      passwordHash: await hash(DEMO.ownerPassword),
+      emailVerifiedAt: new Date(),
+    },
+  });
+
+  await prisma.membership.upsert({
+    where: { tenantId_userId: { tenantId: tenant.id, userId: owner.id } },
+    update: {},
+    create: { tenantId: tenant.id, userId: owner.id, roleId: roleIds.get('owner')! },
+  });
+
+  // Tenant-owned tables are under RLS, so write them inside a tenant-scoped transaction.
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT set_config('app.tenant_id', ${tenant.id}, true)`;
+
+    if ((await tx.branch.count()) === 0) {
+      await tx.branch.create({
+        data: { tenantId: tenant.id, name: 'Head office', address: 'Colombo 03, Sri Lanka' },
+      });
+    }
+
+    if ((await tx.customer.count()) === 0) {
+      await tx.customer.create({
+        data: {
+          tenantId: tenant.id,
+          name: 'Sample Customer',
+          email: 'customer@example.com',
+          sites: {
+            create: { tenantId: tenant.id, label: 'Main site', address: 'Kandy, Sri Lanka' },
+          },
+          contacts: {
+            create: { tenantId: tenant.id, name: 'Site Contact', isPrimary: true },
+          },
+        },
+      });
+    }
+  });
+
+  return { tenant, owner };
+}
+
+async function main() {
+  const permissionIds = await seedPermissions();
+  const roleIds = await seedSystemRoles(permissionIds);
+  const { tenant, owner } = await seedDemoTenant(roleIds);
+
+  console.warn(
+    `Seeded ${permissionIds.size} permissions, ${roleIds.size} system roles, tenant "${tenant.name}".\n` +
+      `Demo login: ${owner.email} / ${DEMO.ownerPassword}`,
+  );
+}
+
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());
