@@ -1,0 +1,6 @@
+pnpm-lock.yaml
+**/migrations/**/*.sql
+docs/*.pdf
+.next
+dist
+coverage

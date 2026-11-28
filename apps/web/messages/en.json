@@ -1,0 +1,72 @@
+{
+  "common": {
+    "appName": "WorkProof",
+    "tagline": "Every Job. Every Action. Every Proof.",
+    "comingSoon": "Not built yet",
+    "comingSoonBody": "This page is planned in the build plan and will be added with its feature.",
+    "offline": "You are offline. Changes will sync when you reconnect.",
+    "skipToContent": "Skip to main content",
+    "mainNav": "Main navigation",
+    "openMenu": "Open menu",
+    "language": "Language",
+    "notifications": "Notifications",
+    "account": "Account"
+  },
+  "nav": {
+    "overview": "Overview",
+    "jobs": "Jobs",
+    "calendar": "Calendar",
+    "dispatch": "Dispatch",
+    "customers": "Customers",
+    "team": "Team",
+    "projects": "Projects",
+    "quotes": "Quotes",
+    "invoices": "Invoices",
+    "payments": "Payments",
+    "expenses": "Expenses",
+    "reports": "Reports",
+    "settings": "Settings",
+    "myWork": "My work",
+    "time": "Time",
+    "profile": "Profile",
+    "requests": "Requests",
+    "documents": "Documents",
+    "support": "Support",
+    "adminOverview": "Platform",
+    "tenants": "Tenants",
+    "plans": "Plans",
+    "billing": "Billing",
+    "featureFlags": "Feature flags",
+    "usage": "Usage",
+    "audit": "Audit log"
+  },
+  "settings": {
+    "title": "Settings",
+    "company": "Company",
+    "branches": "Branches",
+    "users": "Users",
+    "roles": "Roles",
+    "jobTypes": "Job types",
+    "checklists": "Checklists",
+    "notifications": "Notifications",
+    "integrations": "Integrations",
+    "subscription": "Subscription"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Sign in to your WorkProof workspace.",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "forgot": "Forgot password?",
+      "noAccount": "New to WorkProof?",
+      "register": "Create a company account"
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "body": "The page you are looking for does not exist or you do not have access to it.",
+    "home": "Go to sign in"
+  }
+}

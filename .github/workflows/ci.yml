@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: workproof
+          POSTGRES_PASSWORD: workproof
+          POSTGRES_DB: workproof
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U workproof"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://workproof:workproof@localhost:5432/workproof
+      SESSION_SECRET: ci-only-secret-ci-only-secret-ci-only
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        # Frozen once pnpm-lock.yaml is committed; plain install until then.
+        run: |
+          if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Migrate and seed (verifies migrations + RLS apply cleanly)
+        run: |
+          pnpm --filter @workproof/db migrate:deploy
+          pnpm --filter @workproof/db seed
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build
+        run: pnpm build
