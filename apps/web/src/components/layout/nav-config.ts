@@ -48,7 +48,12 @@ export const COMPANY_NAV: NavItem[] = [
   { href: '/app/payments', labelKey: 'payments', icon: CreditCard },
   { href: '/app/expenses', labelKey: 'expenses', icon: Wallet },
   { href: '/app/reports', labelKey: 'reports', icon: BarChart3 },
-  { href: '/app/settings/company', labelKey: 'settings', icon: Settings, activePrefix: '/app/settings' },
+  {
+    href: '/app/settings/company',
+    labelKey: 'settings',
+    icon: Settings,
+    activePrefix: '/app/settings',
+  },
 ];
 
 /** Company console on phones: the five most-used destinations as bottom tabs. */
@@ -102,6 +107,19 @@ export const SETTINGS_NAV: NavItem[] = [
   { href: '/app/settings/integrations', labelKey: 'integrations' },
   { href: '/app/settings/subscription', labelKey: 'subscription' },
 ];
+
+/**
+ * Navigation per surface. Layouts pass only the surface name to client components,
+ * because icon components cannot cross the server -> client boundary as props.
+ */
+export const SURFACES = {
+  company: { side: COMPANY_NAV, mobile: COMPANY_MOBILE_NAV, home: '/app/overview' },
+  staff: { side: null, mobile: STAFF_NAV, home: '/staff' },
+  portal: { side: PORTAL_NAV, mobile: PORTAL_NAV.slice(0, 5), home: '/portal/jobs' },
+  admin: { side: ADMIN_NAV, mobile: ADMIN_NAV.slice(0, 5), home: '/admin' },
+} as const satisfies Record<string, { side: NavItem[] | null; mobile: NavItem[]; home: string }>;
+
+export type Surface = keyof typeof SURFACES;
 
 /** Active when the path equals the item's prefix or sits below it (or exactly, for `exact` items). */
 export function isActive(pathname: string, item: NavItem) {

@@ -28,16 +28,16 @@ Check the API: <http://localhost:4000/api/v1/health> and `/api/v1/health/ready` 
 
 ## Scripts
 
-| Command             | What it does                                    |
-| ------------------- | ----------------------------------------------- |
-| `pnpm dev`          | Run web, api and worker in watch mode           |
-| `pnpm build`        | Build everything                                |
-| `pnpm typecheck`    | TypeScript check across all packages            |
-| `pnpm lint`         | ESLint (one config at the root)                 |
-| `pnpm format`       | Prettier                                        |
-| `pnpm test`         | Vitest unit/integration tests                   |
-| `pnpm db:migrate`   | `prisma migrate dev`                            |
-| `pnpm db:seed`      | Seed permissions, roles and the demo tenant     |
+| Command           | What it does                                |
+| ----------------- | ------------------------------------------- |
+| `pnpm dev`        | Run web, api and worker in watch mode       |
+| `pnpm build`      | Build everything                            |
+| `pnpm typecheck`  | TypeScript check across all packages        |
+| `pnpm lint`       | ESLint (one config at the root)             |
+| `pnpm format`     | Prettier                                    |
+| `pnpm test`       | Vitest unit/integration tests               |
+| `pnpm db:migrate` | `prisma migrate dev`                        |
+| `pnpm db:seed`    | Seed permissions, roles and the demo tenant |
 
 ## Layout
 
