@@ -2,26 +2,17 @@ import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
 import { BottomNav } from './BottomNav';
 import { Logo } from './Logo';
-import type { NavItem } from './nav-config';
+import { SURFACES, type Surface } from './nav-config';
 import { SideNav } from './SideNav';
 import { Topbar } from './Topbar';
 
 /**
  * Shared shell: left sidebar on desktop, bottom tabs on mobile (plan Phase 0).
- * Pass `sideNav={null}` for mobile-first surfaces (staff PWA) that only use bottom tabs.
+ * Surfaces without a sidebar (staff PWA) use bottom tabs on every screen size.
  */
-export async function AppShell({
-  sideNav,
-  mobileNav,
-  homeHref,
-  children,
-}: {
-  sideNav: NavItem[] | null;
-  mobileNav: NavItem[];
-  homeHref: string;
-  children: ReactNode;
-}) {
+export async function AppShell({ surface, children }: { surface: Surface; children: ReactNode }) {
   const t = await getTranslations('common');
+  const { side, home } = SURFACES[surface];
 
   return (
     <div className="flex min-h-dvh">
@@ -32,23 +23,23 @@ export async function AppShell({
         {t('skipToContent')}
       </a>
 
-      {sideNav && (
+      {side && (
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r bg-muted/30 md:flex">
           <div className="flex h-14 items-center border-b px-4">
-            <Logo href={homeHref} />
+            <Logo href={home} />
           </div>
-          <SideNav items={sideNav} />
+          <SideNav surface={surface} />
         </aside>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar homeHref={homeHref} />
+        <Topbar homeHref={home} />
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-8 md:pb-8">
           {children}
         </main>
       </div>
 
-      <BottomNav items={mobileNav} className={sideNav ? 'md:hidden' : undefined} />
+      <BottomNav surface={surface} className={side ? 'md:hidden' : undefined} />
     </div>
   );
 }

@@ -8,4 +8,6 @@ export default defineConfig({
   clean: true,
   sourcemap: true,
   noExternal: [/^@workproof\//],
+  // Prisma loads its query engine at runtime, so it must stay a real dependency.
+  external: ['@prisma/client', '.prisma/client'],
 });

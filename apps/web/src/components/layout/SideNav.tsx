@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
-import { isActive, type NavItem } from './nav-config';
+import { SURFACES, isActive, type Surface } from './nav-config';
 
-export function SideNav({ items }: { items: NavItem[] }) {
+export function SideNav({ surface }: { surface: Surface }) {
+  const items = SURFACES[surface].side ?? [];
   const pathname = usePathname();
   const t = useTranslations('nav');
   const tc = useTranslations('common');

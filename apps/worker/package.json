@@ -9,6 +9,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@prisma/client": "^6.0.0",
     "@workproof/db": "workspace:*",
     "@workproof/shared": "workspace:*",
     "bullmq": "^5.25.0",
