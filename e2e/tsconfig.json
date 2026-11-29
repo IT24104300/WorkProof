@@ -1,7 +1,9 @@
 {
   "extends": "@workproof/config/tsconfig.node.json",
   "compilerOptions": {
-    "noEmit": true
+    "noEmit": true,
+    // Tests run browser code inside page.evaluate(), so DOM types are needed too.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": ["./**/*.ts", "../playwright.config.ts"]
 }
