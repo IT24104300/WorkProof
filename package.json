@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
-    "typecheck": "turbo typecheck",
+    "typecheck": "turbo typecheck && tsc -p e2e",
     "test": "turbo test",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -19,10 +19,14 @@
     "db:seed": "pnpm --filter @workproof/db seed",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
-    "prepare": "husky"
+    "prepare": "husky",
+    "e2e": "playwright test",
+    "e2e:install": "playwright install --with-deps chromium"
   },
   "devDependencies": {
     "@eslint/js": "^9.15.0",
+    "@playwright/test": "^1.49.0",
+    "@types/node": "^22.9.0",
     "@workproof/config": "workspace:*",
     "eslint": "^9.15.0",
     "eslint-config-prettier": "^9.1.0",

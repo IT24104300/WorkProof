@@ -1,0 +1,130 @@
+import { expect, test } from '@playwright/test';
+
+/**
+ * Phase 0 smoke tests: the shell, navigation rules (spec §5) and PWA basics.
+ * They need no database, so they run before sign-in (F1) exists.
+ */
+
+test('login page shows the sign-in form', async ({ page }) => {
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeVisible();
+});
+
+test('root redirects to sign in', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('unknown pages return 404', async ({ page }) => {
+  const response = await page.goto('/does-not-exist');
+  expect(response?.status()).toBe(404);
+});
+
+test('Tamil is used when chosen', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'NEXT_LOCALE', value: 'ta', url: baseURL! }]);
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'உள்நுழைக' })).toBeVisible();
+});
+
+test.describe('desktop company console', () => {
+  test.skip(({ isMobile }) => isMobile, 'sidebar is desktop only');
+
+  test('sidebar follows the spec order with a Finance group', async ({ page }) => {
+    await page.goto('/app/overview');
+    const nav = page.getByRole('navigation', { name: 'Main navigation' }).first();
+    for (const name of ['Overview', 'Jobs', 'Evidence', 'Approvals', 'Reports', 'Settings']) {
+      await expect(nav.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    const finance = nav.getByRole('group', { name: 'Finance' });
+    for (const name of ['Quotes', 'Invoices', 'Payments', 'Expenses']) {
+      await expect(finance.getByRole('link', { name })).toBeVisible();
+    }
+  });
+
+  test('current page is marked in the sidebar', async ({ page }) => {
+    await page.goto('/app/jobs');
+    const nav = page.getByRole('navigation', { name: 'Main navigation' }).first();
+    await expect(nav.getByRole('link', { name: 'Jobs', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  });
+
+  test('global search opens the search page with the query', async ({ page }) => {
+    await page.goto('/app/overview');
+    const box = page.getByRole('searchbox', { name: 'Search jobs, customers and invoices' });
+    await box.fill('boiler');
+    await box.press('Enter');
+    await expect(page).toHaveURL(/\/app\/search\?q=boiler/);
+    await expect(page.getByRole('heading', { name: 'Search', level: 1 })).toBeVisible();
+  });
+
+  test('create job is one tap from any company page', async ({ page }) => {
+    await page.goto('/app/customers');
+    await page.getByRole('link', { name: 'New job' }).click();
+    await expect(page).toHaveURL(/\/app\/jobs\/new$/);
+  });
+
+  test('detail pages show status, owner, next action and activity', async ({ page }) => {
+    await page.goto('/app/jobs/J-1001');
+    for (const label of ['Status', 'Owner', 'Next action']) {
+      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    }
+    await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
+  });
+});
+
+test.describe('mobile', () => {
+  test.skip(({ isMobile }) => !isMobile, 'bottom tabs are mobile only');
+
+  test('company console uses bottom tabs', async ({ page }) => {
+    await page.goto('/app/overview');
+    const tabs = page.getByRole('navigation', { name: 'Main navigation' }).last();
+    await expect(tabs).toBeVisible();
+    await expect(tabs.getByRole('link', { name: 'Jobs' })).toBeVisible();
+  });
+
+  test('evidence capture is within two taps of staff home', async ({ page }) => {
+    await page.goto('/staff');
+    await page.getByRole('link', { name: 'Capture evidence' }).click(); // tap 1
+    await expect(page).toHaveURL(/\/staff\/capture$/);
+    // Tap 2 picks the job; the job list arrives with F8.
+    await expect(page.getByRole('heading', { name: 'Capture evidence' })).toBeVisible();
+  });
+});
+
+test.describe('PWA', () => {
+  test('manifest lists PNG and maskable icons that load', async ({ request }) => {
+    const manifest = await (await request.get('/manifest.webmanifest')).json();
+    const icons: { src: string; sizes: string; purpose?: string }[] = manifest.icons;
+    expect(icons.map((i) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
+    expect(icons.some((i) => i.purpose === 'maskable')).toBe(true);
+    for (const icon of icons) {
+      expect((await request.get(icon.src)).ok(), icon.src).toBe(true);
+    }
+  });
+
+  test('service worker is served uncached', async ({ request }) => {
+    const res = await request.get('/sw.js');
+    expect(res.ok()).toBe(true);
+    expect(res.headers()['content-type']).toContain('javascript');
+    expect(res.headers()['cache-control']).toContain('no-cache');
+  });
+
+  test('offline page renders', async ({ page }) => {
+    await page.goto('/offline');
+    await expect(page.getByRole('heading', { name: 'You are offline' })).toBeVisible();
+  });
+
+  test('without a connection, pages fall back to the offline page', async ({ page, context }) => {
+    await page.goto('/login');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await context.setOffline(true);
+    await page.goto('/app/overview');
+    await expect(page.getByRole('heading', { name: 'You are offline' })).toBeVisible();
+    await context.setOffline(false);
+  });
+});

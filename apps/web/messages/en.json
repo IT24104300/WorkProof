@@ -105,5 +105,10 @@
     "captureEvidence": "Capture evidence",
     "newJob": "New job",
     "pickJob": "Choose the job you are adding photos or files to."
+  },
+  "offlinePage": {
+    "title": "You are offline",
+    "body": "This page needs a connection. Check your signal or Wi-Fi and try again.",
+    "retry": "Try again"
   }
 }
