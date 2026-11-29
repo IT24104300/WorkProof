@@ -3,19 +3,23 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import type { AccessContext } from '@workproof/shared';
 import { cn } from '@/lib/utils';
-import { isActive, type NavItem } from './nav-config';
+import { filterNav, isActive, type NavItem } from './nav-config';
 
 /** Secondary navigation (e.g. Settings). Scrolls horizontally on small screens. */
 export function SubNav({
-  items,
+  items: allItems,
+  access,
   namespace,
   label,
 }: {
   items: NavItem[];
+  access: AccessContext;
   namespace: 'settings' | 'nav';
   label: string;
 }) {
+  const items = filterNav(allItems, access);
   const pathname = usePathname();
   const t = useTranslations(namespace);
 

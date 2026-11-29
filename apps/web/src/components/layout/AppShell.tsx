@@ -1,5 +1,6 @@
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import { getViewerAccess } from '@/lib/viewer';
 import { BottomNav } from './BottomNav';
 import { Logo } from './Logo';
 import { SURFACES, type Surface } from './nav-config';
@@ -7,12 +8,14 @@ import { SideNav } from './SideNav';
 import { Topbar } from './Topbar';
 
 /**
- * Shared shell: left sidebar on desktop, bottom tabs on mobile (plan Phase 0).
+ * Shared shell: left sidebar on desktop, bottom tabs on mobile (spec §5).
  * Surfaces without a sidebar (staff PWA) use bottom tabs on every screen size.
+ * Navigation shows only what the viewer's plan and permissions allow.
  */
 export async function AppShell({ surface, children }: { surface: Surface; children: ReactNode }) {
   const t = await getTranslations('common');
   const { side, home } = SURFACES[surface];
+  const access = await getViewerAccess(surface);
 
   return (
     <div className="flex min-h-dvh">
@@ -28,18 +31,18 @@ export async function AppShell({ surface, children }: { surface: Surface; childr
           <div className="flex h-14 items-center border-b px-4">
             <Logo href={home} />
           </div>
-          <SideNav surface={surface} />
+          <SideNav surface={surface} access={access} />
         </aside>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar homeHref={home} />
+        <Topbar surface={surface} access={access} />
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-8 md:pb-8">
           {children}
         </main>
       </div>
 
-      <BottomNav surface={surface} className={side ? 'md:hidden' : undefined} />
+      <BottomNav surface={surface} access={access} className={side ? 'md:hidden' : undefined} />
     </div>
   );
 }
