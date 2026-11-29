@@ -10,7 +10,8 @@
     "openMenu": "Open menu",
     "language": "Language",
     "notifications": "Notifications",
-    "account": "Account"
+    "account": "Account",
+    "newJob": "New job"
   },
   "nav": {
     "overview": "Overview",
@@ -38,7 +39,12 @@
     "billing": "Billing",
     "featureFlags": "Feature flags",
     "usage": "Usage",
-    "audit": "Audit log"
+    "audit": "Audit log",
+    "evidence": "Evidence",
+    "approvals": "Approvals",
+    "finance": "Finance",
+    "capture": "Capture",
+    "myJobs": "My jobs"
   },
   "settings": {
     "title": "Settings",
@@ -68,5 +74,36 @@
     "title": "Page not found",
     "body": "The page you are looking for does not exist or you do not have access to it.",
     "home": "Go to sign in"
+  },
+  "search": {
+    "title": "Search",
+    "description": "Find jobs, customers and invoices in your company.",
+    "label": "Search jobs, customers and invoices",
+    "placeholder": "Search jobs, customers, invoices…",
+    "empty": "Type a job number, customer name or invoice number.",
+    "noResults": "No results for “{q}”."
+  },
+  "record": {
+    "status": "Status",
+    "owner": "Owner",
+    "nextAction": "Next action",
+    "notSet": "Not set",
+    "activity": "Activity",
+    "noActivity": "No activity yet.",
+    "kind": {
+      "job": "Job",
+      "customer": "Customer",
+      "teamMember": "Team member",
+      "quote": "Quote",
+      "invoice": "Invoice"
+    }
+  },
+  "staff": {
+    "myWork": "My work",
+    "today": "Today",
+    "noJobs": "No jobs assigned to you yet.",
+    "captureEvidence": "Capture evidence",
+    "newJob": "New job",
+    "pickJob": "Choose the job you are adding photos or files to."
   }
 }

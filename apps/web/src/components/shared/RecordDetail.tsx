@@ -1,0 +1,61 @@
+import { getTranslations } from 'next-intl/server';
+import type { ReactNode } from 'react';
+import { ActivityTimeline, type TimelineEvent } from './ActivityTimeline';
+
+export type RecordKind = 'job' | 'customer' | 'teamMember' | 'quote' | 'invoice';
+
+/**
+ * Frame for every detail page (spec §5): status, owner, next action and the
+ * activity timeline are always visible. Features fill the values and the body.
+ */
+export async function RecordDetail({
+  kind,
+  id,
+  status,
+  owner,
+  nextAction,
+  events,
+  children,
+}: {
+  kind: RecordKind;
+  id: string;
+  status?: ReactNode;
+  owner?: ReactNode;
+  nextAction?: ReactNode;
+  events?: TimelineEvent[];
+  children?: ReactNode;
+}) {
+  const t = await getTranslations('record');
+  const notSet = <span className="text-muted-foreground">{t('notSet')}</span>;
+
+  const facts = [
+    { label: t('status'), value: status ?? notSet },
+    { label: t('owner'), value: owner ?? notSet },
+    { label: t('nextAction'), value: nextAction ?? notSet },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          {t(`kind.${kind}`)}
+        </p>
+        <h1 className="mt-1 break-all text-2xl font-semibold tracking-tight">{id}</h1>
+      </header>
+
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {facts.map((f) => (
+          <div key={f.label} className="rounded-lg border p-4">
+            <dt className="text-xs font-medium text-muted-foreground">{f.label}</dt>
+            <dd className="mt-1 text-sm font-medium">{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <div className="min-w-0">{children}</div>
+        <ActivityTimeline events={events} />
+      </div>
+    </div>
+  );
+}

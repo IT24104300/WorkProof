@@ -1,17 +1,35 @@
-import { Bell, CircleUser } from 'lucide-react';
+import { Bell, CircleUser, Plus } from 'lucide-react';
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
+import { canAccess, type AccessContext } from '@workproof/shared';
+import { GlobalSearch } from './GlobalSearch';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './Logo';
+import { SURFACES, type Surface } from './nav-config';
 
-export async function Topbar({ homeHref }: { homeHref: string }) {
+export async function Topbar({ surface, access }: { surface: Surface; access: AccessContext }) {
   const t = await getTranslations('common');
+  const { home, search } = SURFACES[surface];
+  // Create-job stays one tap away from every company page (spec §5 navigation rules).
+  const canCreateJob = surface === 'company' && canAccess({ permission: 'job.create' }, access);
 
   return (
     <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
       <div className="md:hidden">
-        <Logo href={homeHref} />
+        <Logo href={home} />
       </div>
+      {search && <GlobalSearch action={search} />}
       <div className="ml-auto flex items-center gap-1">
+        {canCreateJob && (
+          <Link
+            href="/app/jobs/new"
+            className="inline-flex h-touch items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+          >
+            <Plus aria-hidden className="size-4" />
+            <span className="hidden sm:inline">{t('newJob')}</span>
+            <span className="sr-only sm:hidden">{t('newJob')}</span>
+          </Link>
+        )}
         <LanguageSwitcher />
         {/* F9 wires the notification bell; F1 wires the account menu. */}
         <button

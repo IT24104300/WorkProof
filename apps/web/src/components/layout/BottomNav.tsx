@@ -3,12 +3,21 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import type { AccessContext } from '@workproof/shared';
 import { cn } from '@/lib/utils';
-import { SURFACES, isActive, type Surface } from './nav-config';
+import { SURFACES, filterNav, isActive, type Surface } from './nav-config';
 
 /** Mobile bottom tab bar. Large touch targets, respects the iOS home indicator. */
-export function BottomNav({ surface, className }: { surface: Surface; className?: string }) {
-  const items = SURFACES[surface].mobile;
+export function BottomNav({
+  surface,
+  access,
+  className,
+}: {
+  surface: Surface;
+  access: AccessContext;
+  className?: string;
+}) {
+  const items = filterNav(SURFACES[surface].mobile, access);
   const pathname = usePathname();
   const t = useTranslations('nav');
   const tc = useTranslations('common');
