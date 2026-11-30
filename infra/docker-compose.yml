@@ -6,7 +6,10 @@ services:
       POSTGRES_PASSWORD: workproof
       POSTGRES_DB: workproof
     ports: ['5432:5432']
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Creates the app's login role on first start; RLS applies to it.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
   redis:
     image: redis:7
     ports: ['6379:6379']

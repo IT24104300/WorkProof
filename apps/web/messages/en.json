@@ -110,5 +110,28 @@
     "title": "You are offline",
     "body": "This page needs a connection. Check your signal or Wi-Fi and try again.",
     "retry": "Try again"
+  },
+  "states": {
+    "loading": "Loading…",
+    "errorTitle": "Something went wrong",
+    "errorBody": "This page could not be loaded. Your data is safe. Try again, and contact support if it keeps happening.",
+    "errorReference": "Reference for support:",
+    "retry": "Try again",
+    "cancel": "Cancel"
+  },
+  "status": {
+    "job": {
+      "DRAFT": "Draft",
+      "SCHEDULED": "Scheduled",
+      "ASSIGNED": "Assigned",
+      "ACCEPTED": "Accepted",
+      "IN_PROGRESS": "In progress",
+      "SUBMITTED": "Submitted",
+      "AWAITING_APPROVAL": "Awaiting approval",
+      "REWORK_REQUIRED": "Rework required",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled",
+      "ARCHIVED": "Archived"
+    }
   }
 }
