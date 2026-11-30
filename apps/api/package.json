@@ -26,7 +26,7 @@
     "@types/cookie-parser": "^1.4.7",
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
-    "@types/node": "^22.9.0",
+    "@types/node": "^26.6.11",
     "@types/supertest": "^6.0.2",
     "@workproof/config": "workspace:*",
     "dotenv-cli": "^7.4.0",
