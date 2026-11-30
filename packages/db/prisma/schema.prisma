@@ -303,3 +303,29 @@ model OutboxEvent {
   @@index([processedAt, availableAt])
   @@map("outbox_events")
 }
+
+// ---------------------------------------------------------------------------
+// Platform: API idempotency (spec §13, §18)
+// ---------------------------------------------------------------------------
+
+/// Remembers the response to a request sent with an Idempotency-Key, so a retry
+/// (double tap, flaky network, provider re-delivery) returns the same result
+/// instead of creating a second record. `scope` contains the tenant (or provider)
+/// and the method + path, so keys never collide between tenants or endpoints.
+/// Not under RLS: looked up by scope + key, and payment callbacks arrive with no tenant.
+model IdempotencyKey {
+  id           String    @id @default(uuid()) @db.Uuid
+  scope        String
+  key          String
+  /// SHA-256 of method + path + body: the same key with a different request is refused.
+  requestHash  String    @map("request_hash")
+  statusCode   Int?      @map("status_code")
+  responseBody Json?     @map("response_body")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(6)
+
+  @@unique([scope, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}

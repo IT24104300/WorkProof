@@ -3,6 +3,50 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
+const isDev = process.env.NODE_ENV !== 'production';
+const appUrl = process.env.APP_URL ?? 'http://localhost:3000';
+const apiOrigin = new URL(process.env.API_URL ?? 'http://localhost:4000').origin;
+const httpsOnly = appUrl.startsWith('https://');
+
+/**
+ * Content Security Policy (spec §19). Scripts and styles may only come from this
+ * site; the page may only talk to itself and the API; nothing may frame it.
+ * 'unsafe-inline' for scripts is needed by Next.js's inline bootstrap scripts;
+ * moving to per-request nonces is tracked in docs/adr/0002.
+ */
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
+  "style-src 'self' 'unsafe-inline'",
+  // Evidence thumbnails come through signed storage URLs; F10 adds the storage origin here.
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  `connect-src 'self' ${apiOrigin}${isDev ? ' ws:' : ''}`,
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  ...(httpsOnly ? ['upgrade-insecure-requests'] : []),
+].join('; ');
+
+const securityHeaders = [
+  { key: 'Content-Security-Policy', value: csp },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // Camera for evidence capture and location for check-in (F8/F10), only for this site.
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(self), geolocation=(self), microphone=(), payment=()',
+  },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  ...(httpsOnly
+    ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
+    : []),
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // Workspace packages ship TypeScript source.
@@ -10,9 +54,10 @@ const nextConfig: NextConfig = {
   // Lint runs once from the repo root (`pnpm lint`), not again inside `next build`.
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
-  // The service worker must always be re-checked, or users keep an old version.
   async headers() {
     return [
+      { source: '/:path*', headers: securityHeaders },
+      // The service worker must always be re-checked, or users keep an old version.
       {
         source: '/sw.js',
         headers: [

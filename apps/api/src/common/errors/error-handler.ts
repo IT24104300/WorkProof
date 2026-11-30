@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../logger';
+import { logSecurityEvent } from '../logger/security-events';
 import { AppError, type ErrorDetail } from './app-error';
 
 /** Unknown routes return the standard error shape. */
@@ -30,6 +31,10 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
     logger.error({ err, requestId: req.id }, 'Unhandled error');
     appError = new AppError('INTERNAL_ERROR', 'Something went wrong. Please try again.');
   }
+
+  // spec §20: authentication failures and permission denials feed security alerts.
+  if (appError.code === 'UNAUTHENTICATED') logSecurityEvent(req, 'auth.failed');
+  if (appError.code === 'FORBIDDEN') logSecurityEvent(req, 'auth.permission_denied');
 
   res.status(appError.status).json({
     error: {

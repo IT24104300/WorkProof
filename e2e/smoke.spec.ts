@@ -95,6 +95,34 @@ test.describe('mobile', () => {
   });
 });
 
+test('pages send the security headers (spec §19)', async ({ request }) => {
+  const headers = (await request.get('/login')).headers();
+  const csp = headers['content-security-policy'] ?? '';
+  expect(csp).toContain("default-src 'self'");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).toContain("object-src 'none'");
+  expect(headers['x-content-type-options']).toBe('nosniff');
+  expect(headers['x-frame-options']).toBe('DENY');
+  expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+  expect(headers['permissions-policy']).toContain('camera=(self)');
+  expect(headers['x-powered-by']).toBeUndefined();
+});
+
+test('pages work under the Content Security Policy', async ({ page }) => {
+  const violations: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /Content Security Policy/i.test(msg.text())) {
+      violations.push(msg.text());
+    }
+  });
+  await page.goto('/app/overview');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The language switcher is client-side React: it only works if scripts ran.
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('ta');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ta');
+  expect(violations).toEqual([]);
+});
+
 test.describe('PWA', () => {
   test('manifest lists PNG and maskable icons that load', async ({ request }) => {
     const manifest = await (await request.get('/manifest.webmanifest')).json();
