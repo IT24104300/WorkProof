@@ -1,4 +1,10 @@
-# Spec §19: regular dependency vulnerability scanning and updates.
+# Keeps dependencies up to date (spec §19).
+#
+# Only small, safe updates (minor and patch) are opened automatically, grouped
+# into one pull request a week. Major upgrades (for example Next.js 16, Prisma 7)
+# change how the code must be written, so they are planned and done by hand
+# instead of arriving as pull requests that fail CI.
+# Security problems are still caught by the `pnpm audit` step in CI.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,11 +12,13 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 5
     groups:
-      # Batch minor/patch bumps; majors (e.g. Zod 4, Prisma 7) arrive as their own PRs.
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
@@ -19,3 +27,6 @@ updates:
     directory: /infra/docker
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
