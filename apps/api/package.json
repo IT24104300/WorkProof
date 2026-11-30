@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@prisma/client": "^6.0.0",
+    "@prisma/client": "^7.10.1",
     "@workproof/db": "workspace:*",
     "@workproof/shared": "workspace:*",
     "cookie-parser": "^1.4.7",
