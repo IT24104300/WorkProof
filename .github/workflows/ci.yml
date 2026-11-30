@@ -31,7 +31,11 @@ jobs:
 
     env:
       NODE_ENV: test
-      DATABASE_URL: postgresql://workproof:workproof@localhost:5432/workproof
+      # The app role: Row-Level Security applies to it (the owner/superuser would bypass RLS).
+      DATABASE_URL: postgresql://workproof_app:workproof_app@localhost:5432/workproof
+      # Owner account, used only by Prisma migrations.
+      DIRECT_URL: postgresql://workproof:workproof@localhost:5432/workproof
+      DB_TESTS: '1'
       SESSION_SECRET: ci-only-secret-ci-only-secret-ci-only
       NEXT_TELEMETRY_DISABLED: '1'
 
@@ -59,12 +63,18 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Create app database role
+        # Same as infra/postgres/init/01-app-role.sql for local Docker.
+        run: >-
+          PGPASSWORD=workproof psql -h localhost -U workproof -d workproof -v ON_ERROR_STOP=1 -c
+          "CREATE ROLE workproof_app LOGIN PASSWORD 'workproof_app' NOSUPERUSER NOBYPASSRLS"
+
       - name: Migrate and seed (verifies migrations + RLS apply cleanly)
         run: |
           pnpm --filter @workproof/db migrate:deploy
           pnpm --filter @workproof/db seed
 
-      - name: Test
+      - name: Test (includes RLS tenant-isolation tests against Postgres)
         run: pnpm test
 
       - name: Build

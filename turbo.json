@@ -10,7 +10,9 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "passThroughEnv": ["DATABASE_URL", "DIRECT_URL", "DB_TESTS", "SESSION_SECRET"],
+      "cache": false
     },
     "dev": {
       "cache": false,

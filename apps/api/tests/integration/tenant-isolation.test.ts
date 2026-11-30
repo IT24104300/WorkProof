@@ -1,10 +1,12 @@
 import { describe, it } from 'vitest';
 
 // AC-02: a user in tenant A can never read or change tenant B's data.
-// Write this before any other feature (Phase 1, F1). It needs a real Postgres with
-// migrations applied, so it runs in CI against the postgres service.
-describe('tenant isolation (AC-02)', () => {
+//
+// The database layer is already covered by packages/db/src/__tests__/rls.test.ts
+// (RLS, run in CI against Postgres as the restricted app role). These API-level
+// cases need the auth and customer endpoints, so they are written in F1-F3.
+describe('tenant isolation over HTTP (AC-02)', () => {
   it.todo('returns 404 when tenant A requests a tenant B customer by id');
   it.todo('never includes tenant B rows in tenant A list endpoints');
-  it.todo('RLS returns no rows when app.tenant_id is not set');
+  it.todo('ignores a tenantId sent in the request body');
 });

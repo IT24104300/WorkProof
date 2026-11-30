@@ -113,6 +113,12 @@ async function seedDemoTenant(roleIds: Map<SystemRoleKey, string>) {
 }
 
 async function main() {
+  // Spec §11: demo data and the known demo password must never reach real environments.
+  const appEnv = process.env.APP_ENV ?? 'local';
+  if (appEnv === 'staging' || appEnv === 'production') {
+    throw new Error(`Refusing to seed demo data when APP_ENV=${appEnv}.`);
+  }
+
   const permissionIds = await seedPermissions();
   const roleIds = await seedSystemRoles(permissionIds);
   const { tenant, owner } = await seedDemoTenant(roleIds);

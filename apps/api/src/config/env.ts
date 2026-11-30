@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /**
+   * Which environment this is (spec §11 environment separation). Separate from
+   * NODE_ENV: staging runs production builds but must never hold real customer data.
+   */
+  APP_ENV: z.enum(['local', 'development', 'staging', 'production']).default('local'),
   API_PORT: z.coerce.number().int().positive().default(4000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),
