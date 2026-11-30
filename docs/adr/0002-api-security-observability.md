@@ -31,7 +31,10 @@ These are built into the shared code, so every feature gets them by default.
 - Security headers: helmet on the API (HSTS in production); CSP, frame blocking,
   `nosniff`, referrer and permissions policies on the web app (HSTS when served over HTTPS).
 - Lint rule bans `$queryRawUnsafe` / `$executeRawUnsafe` (no string-built SQL).
-- Dependency scanning: `pnpm audit` in CI (fails on critical) and weekly Dependabot PRs.
+- Dependency scanning: `pnpm audit` in CI (fails on high or critical) and weekly Dependabot PRs.
+  The 7 advisories found on 2026-11-30 are fixed: Zod upgraded to v4; patched
+  `postcss`, `effect` and `deepmerge-ts` forced through `pnpm.overrides` in the root
+  `package.json`. Remove each override once its parent package ships the fix.
 - Request timeouts on the API server.
 
 ### Observability (B9)
@@ -47,7 +50,6 @@ These are built into the shared code, so every feature gets them by default.
 
 | Item                                                                                                                                                    | Plan                                                                                       |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Known dependency vulnerabilities (7: Zod 3, Prisma tooling, PostCSS via Next/Tailwind)                                                                  | Upgrade via Dependabot PRs; Zod 4 and Prisma 7 are majors and need code changes            |
 | CSP still allows inline scripts                                                                                                                         | Move to per-request nonces once auth middleware exists (F1)                                |
 | Metrics and dashboards (latency p95, error rate, DB pool, queue depth, failed jobs, upload and delivery failures, webhook failures, AI cost per tenant) | Choose the stack with the hosting decision (D3); until then, alert on the log events above |
 | Sentry error reporting                                                                                                                                  | D3 deployment                                                                              |
