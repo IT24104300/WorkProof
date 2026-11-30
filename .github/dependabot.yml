@@ -1,0 +1,21 @@
+# Spec §19: regular dependency vulnerability scanning and updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      # Batch minor/patch bumps; majors (e.g. Zod 4, Prisma 7) arrive as their own PRs.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /infra/docker
+    schedule:
+      interval: monthly

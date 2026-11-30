@@ -54,6 +54,9 @@ jobs:
         run: |
           if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
 
+      - name: Dependency audit (fails on critical; Dependabot handles the rest)
+        run: pnpm audit --prod --audit-level critical
+
       - name: Format
         run: pnpm format:check
 

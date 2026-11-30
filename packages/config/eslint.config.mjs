@@ -17,6 +17,16 @@ export const base = [
       ],
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-console': ['warn', { allow: ['warn', 'error'] }],
+      // spec §19: no string-built SQL. Use Prisma queries or the tagged
+      // $queryRaw`...` / $executeRaw`...` forms, which send values as parameters.
+      'no-restricted-properties': [
+        'error',
+        ...['$queryRawUnsafe', '$executeRawUnsafe'].map((property) => ({
+          property,
+          message:
+            'String-built SQL is not allowed (SQL injection risk). Use the tagged $queryRaw`...` / $executeRaw`...` template instead.',
+        })),
+      ],
     },
   },
   prettier,

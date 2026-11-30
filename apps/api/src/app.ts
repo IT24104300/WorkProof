@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { errorHandler, notFoundHandler } from './common/errors/error-handler';
 import { logger } from './common/logger';
+import { csrfOriginCheck } from './common/middleware/csrf';
 import { requestId } from './common/middleware/request-id';
 import { env } from './config/env';
 import { apiRouter } from './routes';
@@ -16,11 +17,30 @@ export function createApp() {
   app.set('trust proxy', 1);
 
   app.use(requestId);
-  app.use(pinoHttp({ logger, genReqId: (req) => req.id }));
-  app.use(helmet());
+  app.use(
+    pinoHttp({
+      logger,
+      genReqId: (req) => req.id,
+      // spec §20: every request log carries request, tenant and actor ids.
+      customProps: (req) => ({
+        requestId: req.id,
+        tenantId: req.auth?.tenantId,
+        actorId: req.auth?.userId,
+      }),
+      customLogLevel: (_req, res, err) =>
+        err || res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info',
+    }),
+  );
+  // spec §19 security headers. HSTS only matters behind HTTPS (staging/production).
+  app.use(
+    helmet({
+      hsts: env.NODE_ENV === 'production' ? { maxAge: 31_536_000, includeSubDomains: true } : false,
+    }),
+  );
   app.use(cors({ origin: env.APP_URL, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
+  app.use(csrfOriginCheck([env.APP_URL]));
 
   app.use('/api/v1', apiRouter);
 
