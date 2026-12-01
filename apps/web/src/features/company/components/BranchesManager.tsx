@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { Alert } from '@/components/shared/Alert';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input, Select } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { useApiForm } from '@/features/auth/use-api-form';
@@ -81,7 +82,7 @@ function AddBranchForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3 rounded-lg border p-4" noValidate>
+    <Form onSubmit={onSubmit} className="space-y-3 rounded-lg border p-4">
       <h2 className="text-sm font-semibold">{t('addTitle')}</h2>
       {formError && <Alert tone="error" title={formError} />}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -110,7 +111,7 @@ function AddBranchForm() {
       <Button type="submit" disabled={busy} aria-busy={busy}>
         {t('add')}
       </Button>
-    </form>
+    </Form>
   );
 }
 
@@ -134,7 +135,7 @@ function EditBranchForm({ branch, onDone }: { branch: Branch; onDone: () => void
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-3" noValidate>
+    <Form onSubmit={onSubmit} className="space-y-3">
       {formError && <Alert tone="error" title={formError} />}
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={t('name')} error={fieldErrors.name}>
@@ -168,6 +169,6 @@ function EditBranchForm({ branch, onDone }: { branch: Branch; onDone: () => void
           {t('cancel')}
         </Button>
       </div>
-    </form>
+    </Form>
   );
 }

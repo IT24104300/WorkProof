@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { Alert } from '@/components/shared/Alert';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { useApiForm } from '../use-api-form';
@@ -51,7 +52,7 @@ export function LoginForm() {
   }
 
   return (
-    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
+    <Form className="mt-6 space-y-4" onSubmit={onSubmit}>
       {formError && <Alert tone="error" title={formError} />}
 
       {step === 'password' ? (
@@ -113,6 +114,6 @@ export function LoginForm() {
       <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
         {step === 'password' ? t('submit') : t('verify')}
       </Button>
-    </form>
+    </Form>
   );
 }

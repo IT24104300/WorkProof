@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { BUSINESS_CATEGORIES } from '@workproof/shared';
 import { Alert } from '@/components/shared/Alert';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input, Select } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { countryOptions, currencyOptions, timeZoneOptions } from '@/features/auth/locale-options';
@@ -20,7 +21,7 @@ export function CompanyForm({ company, canEdit }: { company: Company; canEdit: b
   const locale = useLocale();
   const router = useRouter();
   const { busy, formError, fieldErrors, run } = useApiForm();
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState<'saved' | 'unchanged' | null>(null);
 
   const countries = useMemo(() => countryOptions(locale), [locale]);
   const zones = useMemo(() => timeZoneOptions(), []);
@@ -43,24 +44,25 @@ export function CompanyForm({ company, canEdit }: { company: Company; canEdit: b
         ([k, v]) => v !== (company as unknown as Record<string, unknown>)[k],
       ),
     );
-    setSaved(false);
+    setSaved(null);
     if (Object.keys(changes).length === 0) {
-      setSaved(true);
+      setSaved('unchanged');
       return;
     }
     void run(async () => {
       await api.patch('/company', changes);
-      setSaved(true);
+      setSaved('saved');
       router.refresh();
     });
   }
 
   const err = fieldErrors;
   return (
-    <form onSubmit={onSubmit} className="max-w-xl space-y-4" noValidate>
+    <Form onSubmit={onSubmit} className="max-w-xl space-y-4">
       {!canEdit && <Alert tone="info" title={t('readOnly')} />}
       {formError && <Alert tone="error" title={formError} />}
-      {saved && <Alert tone="success" title={t('saved')} />}
+      {saved === 'saved' && <Alert tone="success" title={t('saved')} />}
+      {saved === 'unchanged' && <Alert tone="info" title={t('unchanged')} />}
       <fieldset disabled={!canEdit || busy} className="space-y-4">
         <Field label={tReg('companyName')} error={err.name}>
           {(a) => (
@@ -143,6 +145,6 @@ export function CompanyForm({ company, canEdit }: { company: Company; canEdit: b
           </Button>
         )}
       </fieldset>
-    </form>
+    </Form>
   );
 }

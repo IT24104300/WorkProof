@@ -46,7 +46,12 @@ function loadEnv(): Env {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid environment variables:\n${issues.join('\n')}`);
   }
-  return parsed.data;
+  const data = parsed.data;
+  // spec §14 breached-password controls: on by default in staging and production.
+  if (!process.env.BREACHED_PASSWORD_CHECK && ['staging', 'production'].includes(data.APP_ENV)) {
+    data.BREACHED_PASSWORD_CHECK = 'hibp';
+  }
+  return data;
 }
 
 export const env = loadEnv();

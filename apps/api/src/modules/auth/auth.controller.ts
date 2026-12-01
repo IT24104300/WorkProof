@@ -3,6 +3,7 @@ import type { AcceptInvitationInput, LoginInput, RegisterInput } from '@workproo
 import {
   clearSessionCookie,
   createSession,
+  revokeAllSessions,
   revokeSession,
   rotateSession,
   setSessionCookie,
@@ -54,6 +55,13 @@ export async function verifyMfa(req: Request, res: Response) {
 
 export async function logout(req: Request, res: Response) {
   await revokeSession(req.session!.id);
+  clearSessionCookie(res);
+  return ok(req, res, { signedOut: true });
+}
+
+/** Signs the user out on every device (spec §14: suspected compromise). */
+export async function logoutAll(req: Request, res: Response) {
+  await revokeAllSessions(req.session!.userId);
   clearSessionCookie(res);
   return ok(req, res, { signedOut: true });
 }

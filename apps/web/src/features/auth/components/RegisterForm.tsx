@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { BUSINESS_CATEGORIES } from '@workproof/shared';
 import { Alert } from '@/components/shared/Alert';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input, Select } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import {
@@ -68,7 +69,7 @@ export function RegisterForm() {
   const err = fieldErrors;
 
   return (
-    <form className="mt-6 space-y-6" onSubmit={onSubmit} noValidate>
+    <Form className="mt-6 space-y-6" onSubmit={onSubmit}>
       {formError && <Alert tone="error" title={formError} />}
 
       <fieldset className="space-y-4">
@@ -259,6 +260,6 @@ export function RegisterForm() {
       <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
         {t('submit')}
       </Button>
-    </form>
+    </Form>
   );
 }

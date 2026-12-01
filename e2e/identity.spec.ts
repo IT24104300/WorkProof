@@ -100,3 +100,28 @@ test.describe('signed in', () => {
     await expect(page).toHaveURL(/\/login/);
   });
 });
+
+test.describe('account security', () => {
+  test.use({ storageState: SIGNED_OUT });
+
+  test('sign out on all devices asks first, then signs out', async ({ page, request }) => {
+    const c = newCompany();
+    expect((await request.post('/api/v1/auth/register', { data: c })).status()).toBe(201);
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(c.email);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/app\/overview$/);
+
+    await page.goto('/app/account');
+    // Two-step sign-in waits for a confirmed email.
+    await expect(page.getByRole('button', { name: 'Set up two-step sign-in' })).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Sign out everywhere' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Sign out on all devices?' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await dialog.getByRole('button', { name: 'Sign out everywhere' }).click();
+    await expect(page).toHaveURL(/\/login/);
+  });
+});

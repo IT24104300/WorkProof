@@ -14,6 +14,8 @@ test.describe('signed out', () => {
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByLabel('Email')).toBeVisible();
     await expect(page.getByLabel('Password')).toBeVisible();
+    // Never a GET form: a password must not end up in the URL, even without JavaScript.
+    await expect(page.locator('form')).toHaveAttribute('method', 'post');
   });
 
   test('root redirects to sign in', async ({ page }) => {

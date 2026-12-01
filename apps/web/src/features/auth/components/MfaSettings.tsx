@@ -6,12 +6,19 @@ import { useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 import { Alert } from '@/components/shared/Alert';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { useApiForm } from '../use-api-form';
 
 /** Two-step sign-in with an authenticator app (spec §14 MFA). */
-export function MfaSettings({ enabled }: { enabled: boolean }) {
+export function MfaSettings({
+  enabled,
+  emailVerified,
+}: {
+  enabled: boolean;
+  emailVerified: boolean;
+}) {
   const t = useTranslations('account.mfa');
   const router = useRouter();
   const { busy, formError, fieldErrors, run } = useApiForm();
@@ -66,17 +73,18 @@ export function MfaSettings({ enabled }: { enabled: boolean }) {
       </div>
       <p className="text-sm text-muted-foreground">{t('body')}</p>
       {formError && <Alert tone="error" title={formError} />}
+      {!emailVerified && !enabled && <Alert tone="warning" title={t('verifyFirst')} />}
 
       {enabled ? (
-        <form onSubmit={confirm} className="space-y-3" noValidate>
+        <Form onSubmit={confirm} className="space-y-3">
           <p className="text-sm">{t('disableHelp')}</p>
           {codeField}
           <Button type="submit" variant="destructive" disabled={busy} aria-busy={busy}>
             {t('disable')}
           </Button>
-        </form>
+        </Form>
       ) : setup ? (
-        <form onSubmit={confirm} className="space-y-3" noValidate>
+        <Form onSubmit={confirm} className="space-y-3">
           <ol className="list-decimal space-y-2 pl-5 text-sm">
             <li>{t('step1')}</li>
             <li>
@@ -94,9 +102,9 @@ export function MfaSettings({ enabled }: { enabled: boolean }) {
           <Button type="submit" disabled={busy} aria-busy={busy}>
             {t('enable')}
           </Button>
-        </form>
+        </Form>
       ) : (
-        <Button onClick={start} disabled={busy} aria-busy={busy}>
+        <Button onClick={start} disabled={busy || !emailVerified} aria-busy={busy}>
           {t('setUp')}
         </Button>
       )}

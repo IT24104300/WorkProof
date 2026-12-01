@@ -123,6 +123,18 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F1 identity and onboarding', () =
       expect((await c.get('/api/v1/auth/me')).status).toBe(401);
     });
 
+    it('signs out on every device at once', async () => {
+      const { input } = await registeredOwner();
+      const phone = client();
+      const laptop = client();
+      for (const device of [phone, laptop]) {
+        await device.post('/api/v1/auth/login', { email: input.email, password: GOOD_PASSWORD });
+      }
+      expect((await phone.post('/api/v1/auth/logout-all')).status).toBe(200);
+      expect((await phone.get('/api/v1/auth/me')).status).toBe(401);
+      expect((await laptop.get('/api/v1/auth/me')).status).toBe(401);
+    });
+
     it('rotates the session token on refresh; the old token stops working', async () => {
       const owner = await registeredOwner();
       const oldCookie = (await owner.get('/api/v1/auth/me')).request.cookies;
@@ -203,8 +215,16 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F1 identity and onboarding', () =
   });
 
   describe('two-step sign-in (MFA)', () => {
+    it('needs a confirmed email address first', async () => {
+      const owner = await registeredOwner();
+      const res = await owner.post('/api/v1/auth/mfa/setup');
+      expect(res.status).toBe(403);
+    });
+
     it('requires the authenticator code after the password', async () => {
       const owner = await registeredOwner();
+      const verifyToken = linkTokenFor(owner.input.email, '/verify-email');
+      await client().post('/api/v1/auth/verify-email', { token: verifyToken });
       const setup = await owner.post('/api/v1/auth/mfa/setup');
       expect(setup.status).toBe(200);
       const { secret, otpauthUri } = setup.body.data;

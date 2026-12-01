@@ -151,6 +151,15 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Done' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      summary: Sign out on every device
+      description: Revokes all of the user's sessions, for example when an account may be compromised.
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
   /auth/refresh:
     post:
       tags: [Auth]
@@ -249,7 +258,7 @@ paths:
       tags: [Auth]
       operationId: setupMfa
       summary: Start two-step sign-in setup
-      description: Returns a new secret and an otpauth link for an authenticator app. Not active until confirmed with POST /auth/mfa/enable.
+      description: Needs a confirmed email address (403 otherwise). Returns a new secret and an otpauth link for an authenticator app. Not active until confirmed with POST /auth/mfa/enable.
       responses:
         '200':
           description: Secret for the authenticator app.

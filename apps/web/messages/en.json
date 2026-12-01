@@ -245,7 +245,15 @@
       "codeHint": "The code changes every 30 seconds.",
       "enable": "Turn on",
       "disableHelp": "To turn it off, enter a current code from your app.",
-      "disable": "Turn off two-step sign-in"
+      "disable": "Turn off two-step sign-in",
+      "verifyFirst": "Confirm your email address first, using the link we sent you."
+    },
+    "everywhere": {
+      "title": "Sign out on all devices",
+      "body": "Use this if you lost a phone or think someone else knows your password. You will need to sign in again everywhere, including here.",
+      "button": "Sign out everywhere",
+      "confirmTitle": "Sign out on all devices?",
+      "confirmBody": "Every device signed in to your account, including this one, will be signed out."
     }
   },
   "onboarding": {
@@ -270,7 +278,8 @@
     "saved": "Changes saved.",
     "readOnly": "You can view these settings. Only administrators can change them.",
     "defaultLanguage": "Default language",
-    "currencyHint": "Used for new quotes and invoices. Existing documents keep their own currency."
+    "currencyHint": "Used for new quotes and invoices. Existing documents keep their own currency.",
+    "unchanged": "No changes to save."
   },
   "settingsBranches": {
     "addTitle": "Add a branch",

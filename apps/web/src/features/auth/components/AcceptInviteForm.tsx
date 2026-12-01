@@ -7,6 +7,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/shared/Alert';
 import { LoadingState } from '@/components/shared/LoadingState';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { useApiForm } from '../use-api-form';
@@ -65,7 +66,7 @@ export function AcceptInviteForm({ token }: { token: string }) {
 
   const isNew = !invite.existingAccount;
   return (
-    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
+    <Form className="mt-6 space-y-4" onSubmit={onSubmit}>
       <p className="text-sm">
         {t('summary', { company: invite.companyName, role: invite.roleName, email: invite.email })}
       </p>
@@ -129,6 +130,6 @@ export function AcceptInviteForm({ token }: { token: string }) {
       <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
         {t('submit')}
       </Button>
-    </form>
+    </Form>
   );
 }

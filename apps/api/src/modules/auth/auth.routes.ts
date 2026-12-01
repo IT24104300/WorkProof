@@ -10,7 +10,7 @@ import {
   switchTenantSchema,
   verifyEmailSchema,
 } from '@workproof/shared';
-import { authenticate } from '../../common/middleware/authenticate';
+import { authenticate, requireVerifiedEmail } from '../../common/middleware/authenticate';
 import { RATE_LIMITS, rateLimit } from '../../common/middleware/rate-limit';
 import { limit, rateLimitStore as store } from '../../common/middleware/rate-limit-store';
 import { validate } from '../../common/middleware/validate';
@@ -45,6 +45,7 @@ authRouter.post(
   c.verifyMfa,
 );
 authRouter.post('/logout', authenticate({ allowMfaPending: true }), c.logout);
+authRouter.post('/logout-all', authenticate({ allowMfaPending: true }), c.logoutAll);
 authRouter.post('/refresh', authenticate(), c.refresh);
 authRouter.get('/me', authenticate(), c.me);
 authRouter.post(
@@ -67,11 +68,13 @@ authRouter.post(
 );
 authRouter.post('/verify-email', resetLimit, validate({ body: verifyEmailSchema }), c.verifyEmail);
 authRouter.post('/resend-verification', resetLimit, authenticate(), c.resendVerification);
-authRouter.post('/mfa/setup', authenticate(), c.mfaSetup);
+// Sensitive account changes need a confirmed email address (spec §14).
+authRouter.post('/mfa/setup', authenticate(), requireVerifiedEmail, c.mfaSetup);
 authRouter.post(
   '/mfa/enable',
   codeLimit,
   authenticate(),
+  requireVerifiedEmail,
   validate({ body: mfaCodeSchema }),
   c.mfaEnable,
 );
@@ -79,6 +82,7 @@ authRouter.post(
   '/mfa/disable',
   codeLimit,
   authenticate(),
+  requireVerifiedEmail,
   validate({ body: mfaCodeSchema }),
   c.mfaDisable,
 );

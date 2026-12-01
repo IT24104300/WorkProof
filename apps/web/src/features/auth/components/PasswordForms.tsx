@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/shared/Alert';
 import { Button } from '@/components/ui/button';
+import { Form } from '@/components/ui/form';
 import { Field, Input } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
 import { useApiForm } from '../use-api-form';
@@ -33,7 +34,7 @@ export function ForgotPasswordForm() {
     );
 
   return (
-    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
+    <Form className="mt-6 space-y-4" onSubmit={onSubmit}>
       {formError && <Alert tone="error" title={formError} />}
       <Field label={t('email')} error={fieldErrors.email}>
         {(a) => (
@@ -51,7 +52,7 @@ export function ForgotPasswordForm() {
       <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
         {t('submit')}
       </Button>
-    </form>
+    </Form>
   );
 }
 
@@ -72,7 +73,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
 
   const linkProblem = fieldErrors.token;
   return (
-    <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
+    <Form className="mt-6 space-y-4" onSubmit={onSubmit}>
       {formError && <Alert tone="error" title={formError} />}
       {linkProblem && (
         <Alert tone="error" title={linkProblem}>
@@ -98,7 +99,7 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
         {t('submit')}
       </Button>
-    </form>
+    </Form>
   );
 }
 
