@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { api } from '@/lib/api-client';
+import { useConfirmedList } from '@/lib/use-confirmed-list';
 import { useApiForm } from '@/features/auth/use-api-form';
 import type { PermissionInfo, Role } from '../types';
 import { useRoleName } from './RoleName';
@@ -27,12 +28,18 @@ export function RolesManager({ roles, catalogue, mine, canManage }: Props) {
   const roleName = useRoleName();
   const [open, setOpen] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const list = useConfirmedList(roles);
 
   return (
     <div className="max-w-3xl space-y-4">
       {canManage &&
         (creating ? (
-          <RoleForm catalogue={catalogue} mine={mine} onDone={() => setCreating(false)} />
+          <RoleForm
+            catalogue={catalogue}
+            mine={mine}
+            onSaved={list.upsert}
+            onDone={() => setCreating(false)}
+          />
         ) : (
           <Button onClick={() => setCreating(true)}>
             <Plus aria-hidden className="size-4" />
@@ -41,7 +48,7 @@ export function RolesManager({ roles, catalogue, mine, canManage }: Props) {
         ))}
 
       <ul className="divide-y rounded-lg border">
-        {roles.map((r) => {
+        {list.items.map((r) => {
           const expanded = open === r.id;
           return (
             <li key={r.id}>
@@ -77,6 +84,7 @@ export function RolesManager({ roles, catalogue, mine, canManage }: Props) {
                       catalogue={catalogue}
                       mine={mine}
                       role={r}
+                      onSaved={list.upsert}
                       onDone={() => setOpen(null)}
                     />
                   </div>
@@ -135,11 +143,13 @@ function RoleForm({
   catalogue,
   mine,
   role,
+  onSaved,
   onDone,
 }: {
   catalogue: PermissionInfo[];
   mine: string[];
   role?: Role;
+  onSaved: (role: Role) => void;
   onDone: () => void;
 }) {
   const t = useTranslations('roles');
@@ -153,14 +163,17 @@ function RoleForm({
     const f = new FormData(e.currentTarget);
     const permissions = f.getAll('permissions').map(String);
     void run(async () => {
+      // Show the role exactly as the API saved it, whatever order page redraws arrive in.
       if (role) {
-        await api.put(`/roles/${role.id}/permissions`, { permissions });
+        onSaved(await api.put<Role>(`/roles/${role.id}/permissions`, { permissions }));
       } else {
-        await api.post('/roles', {
-          name: f.get('name'),
-          description: (f.get('description') as string) || undefined,
-          permissions,
-        });
+        onSaved(
+          await api.post<Role>('/roles', {
+            name: f.get('name'),
+            description: (f.get('description') as string) || undefined,
+            permissions,
+          }),
+        );
       }
       onDone();
       router.refresh();

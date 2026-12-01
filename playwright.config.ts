@@ -54,6 +54,8 @@ export default defineConfig({
           url: `${baseURL}/login`,
           reuseExistingServer: !process.env.CI,
           timeout: 120_000,
+          // Run the website exactly as in production, even when CI sets NODE_ENV=test.
+          env: { NODE_ENV: 'production' },
         },
       ],
 });

@@ -35,6 +35,8 @@ export function MemberEditor({ member, roles, branches, canAssignRole, isSelf }:
   const [reason, setReason] = useState('');
 
   const sensitive = 'phone' in member;
+  // The person's state as the API last confirmed it (the page redraw may arrive later).
+  const [status, setStatus] = useState(member.status);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -74,10 +76,11 @@ export function MemberEditor({ member, roles, branches, canAssignRole, isSelf }:
   function changeStatus() {
     if (!confirm) return;
     void run(async () => {
-      await api.patch(`/users/${member.id}`, {
+      const updated = await api.patch<Member>(`/users/${member.id}`, {
         status: confirm,
         ...(confirm !== 'ACTIVE' && reason.trim() ? { statusReason: reason.trim() } : {}),
       });
+      setStatus(updated.status);
       setConfirm(null);
       setReason('');
       router.refresh();
@@ -187,17 +190,17 @@ export function MemberEditor({ member, roles, branches, canAssignRole, isSelf }:
           </h2>
           <p className="text-sm text-muted-foreground">{t('accessBody')}</p>
           <div className="flex flex-wrap gap-2">
-            {member.status !== 'ACTIVE' && (
+            {status !== 'ACTIVE' && (
               <Button variant="outline" onClick={() => setConfirm('ACTIVE')}>
                 {t('reactivate')}
               </Button>
             )}
-            {member.status === 'ACTIVE' && (
+            {status === 'ACTIVE' && (
               <Button variant="outline" onClick={() => setConfirm('SUSPENDED')}>
                 {t('suspend')}
               </Button>
             )}
-            {member.status !== 'DEACTIVATED' && (
+            {status !== 'DEACTIVATED' && (
               <Button variant="destructive" onClick={() => setConfirm('DEACTIVATED')}>
                 {t('deactivate')}
               </Button>
