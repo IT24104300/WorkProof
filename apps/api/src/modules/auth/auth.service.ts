@@ -174,7 +174,7 @@ export async function login(emailAddress: string, password: string) {
     );
   }
   if (!passwordOk) {
-    await repo.recordFailedLogin(user.id, lockUntilAfterFailure(user.failedLoginCount));
+    await recordFailure(user);
     throw BAD_LOGIN();
   }
   if (user.status !== 'ACTIVE') {
@@ -189,11 +189,62 @@ export async function login(emailAddress: string, password: string) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Security alerts (spec §19 account takeover: alerts). The account owner is told
+// by email about changes they should recognise, so an attacker cannot act unseen.
+// ---------------------------------------------------------------------------
+
+type AlertKind = 'password_changed' | 'mfa_enabled' | 'mfa_disabled' | 'account_locked';
+
+const ALERTS: Record<AlertKind, { subject: string; body: string }> = {
+  password_changed: {
+    subject: 'Your WorkProof password was changed',
+    body: 'The password for your WorkProof account was just changed, and you were signed out on all devices.',
+  },
+  mfa_enabled: {
+    subject: 'Two-step sign-in is now on',
+    body: 'Two-step sign-in was turned on for your WorkProof account. You will be asked for a code from your authenticator app when you sign in.',
+  },
+  mfa_disabled: {
+    subject: 'Two-step sign-in was turned off',
+    body: 'Two-step sign-in was turned off for your WorkProof account.',
+  },
+  account_locked: {
+    subject: 'Your WorkProof account was locked',
+    body: 'Someone entered the wrong password or code for your WorkProof account too many times, so it is locked for 15 minutes.',
+  },
+};
+
+async function sendSecurityAlert(
+  user: { id: string; email: string; name: string },
+  kind: AlertKind,
+) {
+  logger.warn({ event: `auth.${kind}`, actorId: user.id }, `Security alert: ${kind}`);
+  const a = ALERTS[kind];
+  await safeSend({
+    to: user.email,
+    subject: a.subject,
+    text: `Hello ${user.name},\n\n${a.body}\n\nIf this was you, there is nothing to do. If it was not you, reset your password now at ${env.APP_URL}/forgot-password and tell your company administrator.`,
+  });
+}
+
+/** Counts a wrong password or code; locks the account and alerts the owner at the limit. */
+async function recordFailure(user: {
+  id: string;
+  email: string;
+  name: string;
+  failedLoginCount: number;
+}) {
+  const lockUntil = lockUntilAfterFailure(user.failedLoginCount);
+  await repo.recordFailedLogin(user.id, lockUntil);
+  if (lockUntil) await sendSecurityAlert(user, 'account_locked');
+}
+
 export async function verifyMfaLogin(userId: string, code: string) {
   const user = await repo.findUserById(userId);
   if (!user?.mfaSecretEnc || !user.mfaEnabledAt) throw AppError.unauthenticated();
   if (!verifyTotp(mfaCipher().decrypt(user.mfaSecretEnc), code)) {
-    await repo.recordFailedLogin(user.id, lockUntilAfterFailure(user.failedLoginCount));
+    await recordFailure(user);
     throw new AppError('VALIDATION_ERROR', 'That code is not correct. Try the newest code.', [
       { field: 'code', issue: 'code_invalid' },
     ]);
@@ -283,6 +334,7 @@ export async function resetPassword(token: string, password: string, ctx: Ctx) {
     }),
   ]);
   logger.info({ event: 'auth.password_reset', actorId: user.id, requestId: ctx.requestId });
+  await sendSecurityAlert(user, 'password_changed');
 }
 
 async function safeSend(message: { to: string; subject: string; text: string }) {
@@ -322,6 +374,7 @@ export async function mfaEnable(userId: string, code: string) {
     ]);
   }
   await prisma.user.update({ where: { id: userId }, data: { mfaEnabledAt: new Date() } });
+  await sendSecurityAlert(user, 'mfa_enabled');
 }
 
 export async function mfaDisable(userId: string, code: string) {
@@ -330,6 +383,8 @@ export async function mfaDisable(userId: string, code: string) {
     where: { id: userId },
     data: { mfaEnabledAt: null, mfaSecretEnc: null },
   });
+  const user = await repo.findUserById(userId);
+  if (user) await sendSecurityAlert(user, 'mfa_disabled');
 }
 
 // ---------------------------------------------------------------------------

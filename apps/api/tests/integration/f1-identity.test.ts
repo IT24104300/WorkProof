@@ -1,5 +1,6 @@
 import { prisma } from '@workproof/db';
 import { afterAll, describe, expect, it } from 'vitest';
+import { sentEmails } from '../../src/adapters/email/provider';
 import { totpCode } from '../../src/common/security/totp';
 import { hashToken, newToken } from '../../src/common/security/tokens';
 import {
@@ -158,6 +159,10 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F1 identity and onboarding', () =
         password: GOOD_PASSWORD,
       });
       expect(res.status).toBe(429);
+      // The owner is told by email (spec §19: alerts for account takeover).
+      expect(sentEmails.some((m) => m.to === input.email && /was locked/.test(m.subject))).toBe(
+        true,
+      );
     });
 
     it('rejects state-changing requests from another website', async () => {
@@ -201,6 +206,11 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F1 identity and onboarding', () =
       });
       expect(login.status).toBe(200);
       expect(
+        sentEmails.some(
+          (m) => m.to === owner.input.email && /password was changed/.test(m.subject),
+        ),
+      ).toBe(true);
+      expect(
         (await client().post('/api/v1/auth/reset-password', { token, password: newPassword }))
           .status,
       ).toBe(400);
@@ -234,6 +244,11 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F1 identity and onboarding', () =
       expect((await owner.post('/api/v1/auth/mfa/enable', { code: totpCode(secret) })).status).toBe(
         200,
       );
+      expect(
+        sentEmails.some(
+          (m) => m.to === owner.input.email && /Two-step sign-in is now on/.test(m.subject),
+        ),
+      ).toBe(true);
       const stored = await prisma.user.findUniqueOrThrow({ where: { email: owner.input.email } });
       expect(stored.mfaSecretEnc).not.toContain(secret);
 
