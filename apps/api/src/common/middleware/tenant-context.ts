@@ -39,6 +39,7 @@ export const tenantContext: RequestHandler = async (req, _res, next) => {
       sessionId: s.id,
       tenantId: membership.tenantId,
       membershipId: membership.id,
+      roleKey: membership.role.key,
       permissions,
       branchIds: membership.branchId ? [membership.branchId] : null,
       customerId: null, // customer-portal users arrive with F11

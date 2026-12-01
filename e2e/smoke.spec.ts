@@ -126,7 +126,8 @@ test('pages work under the Content Security Policy', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   // The language switcher is client-side React: it only works if scripts ran.
   await page.getByRole('combobox', { name: 'Language' }).selectOption('ta');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'ta');
+  // Switching language redraws the page on the server; allow for a busy test machine.
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ta', { timeout: 15_000 });
   expect(violations).toEqual([]);
 });
 

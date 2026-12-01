@@ -171,15 +171,30 @@ model Branch {
 // F2 Users & roles
 // ---------------------------------------------------------------------------
 
+enum EmploymentType {
+  EMPLOYEE
+  CONTRACTOR
+  SUBCONTRACTOR
+}
+
 model Membership {
-  id        String     @id @default(uuid()) @db.Uuid
-  tenantId  String     @map("tenant_id") @db.Uuid
-  userId    String     @map("user_id") @db.Uuid
-  roleId    String     @map("role_id") @db.Uuid
-  branchId  String?    @map("branch_id") @db.Uuid
-  status    UserStatus @default(ACTIVE)
-  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  userId          String          @map("user_id") @db.Uuid
+  roleId          String          @map("role_id") @db.Uuid
+  branchId        String?         @map("branch_id") @db.Uuid
+  status          UserStatus      @default(ACTIVE)
+  /// When and why the status last changed (suspended / deactivated), for the audit trail.
+  statusChangedAt DateTime?       @map("status_changed_at") @db.Timestamptz(6)
+  statusReason    String?         @map("status_reason")
+  /// Employment metadata (spec §6.2): only what the company needs.
+  jobTitle        String?         @map("job_title")
+  employmentType  EmploymentType? @map("employment_type")
+  /// Sensitive: shown only to people who may edit users (user.update).
+  phone           String?
+  employeeNumber  String?         @map("employee_number")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -197,6 +212,7 @@ model Role {
   tenantId     String?  @map("tenant_id") @db.Uuid
   key          String
   name         String
+  description  String?
   isSystemRole Boolean  @default(false) @map("is_system_role")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -232,18 +248,23 @@ model RolePermission {
 }
 
 model Invitation {
-  id         String    @id @default(uuid()) @db.Uuid
-  tenantId   String    @map("tenant_id") @db.Uuid
-  email      String
-  roleId     String    @map("role_id") @db.Uuid
-  branchId   String?   @map("branch_id") @db.Uuid
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  email          String
+  roleId         String          @map("role_id") @db.Uuid
+  branchId       String?         @map("branch_id") @db.Uuid
   /// SHA-256 of the invite token. The raw token only goes out in the email.
-  tokenHash  String    @unique @map("token_hash")
-  invitedBy  String    @map("invited_by") @db.Uuid
-  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
-  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz(6)
-  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  tokenHash      String          @unique @map("token_hash")
+  invitedBy      String          @map("invited_by") @db.Uuid
+  expiresAt      DateTime        @map("expires_at") @db.Timestamptz(6)
+  acceptedAt     DateTime?       @map("accepted_at") @db.Timestamptz(6)
+  revokedAt      DateTime?       @map("revoked_at") @db.Timestamptz(6)
+  /// Employment details given at invitation time, copied to the membership on acceptance.
+  jobTitle       String?         @map("job_title")
+  employmentType EmploymentType? @map("employment_type")
+  /// Last time the invitation email went out (first send or resend).
+  lastSentAt     DateTime        @default(now()) @map("last_sent_at") @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   role   Role   @relation(fields: [roleId], references: [id])

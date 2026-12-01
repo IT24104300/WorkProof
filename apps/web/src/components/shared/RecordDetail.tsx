@@ -11,6 +11,8 @@ export type RecordKind = 'job' | 'customer' | 'teamMember' | 'quote' | 'invoice'
 export async function RecordDetail({
   kind,
   id,
+  title,
+  labels,
   status,
   owner,
   nextAction,
@@ -19,6 +21,10 @@ export async function RecordDetail({
 }: {
   kind: RecordKind;
   id: string;
+  /** Heading; defaults to the id (e.g. a job number). People show their name. */
+  title?: string;
+  /** Rename the second and third facts where "Owner" / "Next action" do not fit. */
+  labels?: { owner?: string; nextAction?: string };
   status?: ReactNode;
   owner?: ReactNode;
   nextAction?: ReactNode;
@@ -30,8 +36,8 @@ export async function RecordDetail({
 
   const facts = [
     { label: t('status'), value: status ?? notSet },
-    { label: t('owner'), value: owner ?? notSet },
-    { label: t('nextAction'), value: nextAction ?? notSet },
+    { label: labels?.owner ?? t('owner'), value: owner ?? notSet },
+    { label: labels?.nextAction ?? t('nextAction'), value: nextAction ?? notSet },
   ];
 
   return (
@@ -40,7 +46,7 @@ export async function RecordDetail({
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {t(`kind.${kind}`)}
         </p>
-        <h1 className="mt-1 break-all text-2xl font-semibold tracking-tight">{id}</h1>
+        <h1 className="mt-1 break-all text-2xl font-semibold tracking-tight">{title ?? id}</h1>
       </header>
 
       <dl className="grid gap-3 sm:grid-cols-3">

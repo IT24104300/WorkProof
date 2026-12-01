@@ -195,6 +195,11 @@
       "COMPLETED": "Completed",
       "CANCELLED": "Cancelled",
       "ARCHIVED": "Archived"
+    },
+    "user": {
+      "ACTIVE": "Active",
+      "SUSPENDED": "Suspended",
+      "DEACTIVATED": "Deactivated"
     }
   },
   "errors": {
@@ -213,7 +218,11 @@
     "currency_invalid": "Choose a currency from the list.",
     "country_invalid": "Choose a country from the list.",
     "code_invalid": "Enter the 6-digit code from your app.",
-    "link_invalid": "This link is invalid or has expired."
+    "link_invalid": "This link is invalid or has expired.",
+    "already_member": "This person is already a member of your company.",
+    "role_invalid": "Choose a role from the list.",
+    "branch_invalid": "Choose a branch from the list.",
+    "permission_invalid": "One of these permissions cannot be given to company roles."
   },
   "categories": {
     "cleaning": "Cleaning",
@@ -299,5 +308,204 @@
     "termsTitle": "Terms of Service",
     "privacyTitle": "Privacy Policy",
     "draftNotice": "The final, legally reviewed text will be published here before launch."
+  },
+  "team": {
+    "title": "Team",
+    "description": "Everyone in your company, their role and whether they can sign in.",
+    "invite": {
+      "title": "Invite someone",
+      "verifyFirst": "Confirm your email address before inviting people. Check your inbox for the link.",
+      "email": "Email address",
+      "role": "Role",
+      "chooseRole": "Choose a role…",
+      "branch": "Branch",
+      "allBranches": "All branches (company-wide)",
+      "jobTitle": "Job title (optional)",
+      "employmentType": "Employment type (optional)",
+      "notRecorded": "Not recorded",
+      "send": "Send invitation",
+      "sent": "Invitation sent to {email}. The link works once and expires in 7 days.",
+      "pending": "Open invitations",
+      "nonePending": "No open invitations.",
+      "expires": "expires {date}",
+      "expired": "expired",
+      "resend": "Resend",
+      "revoke": "Cancel"
+    },
+    "search": "Search by name or email",
+    "statusFilter": "Show",
+    "allStates": "Everyone",
+    "stateActive": "Active",
+    "stateSuspended": "Suspended",
+    "stateDeactivated": "Deactivated",
+    "emptyTitle": "Nobody here yet",
+    "emptyBody": "Invite your staff from Settings → Users.",
+    "employment": {
+      "EMPLOYEE": "Employee",
+      "CONTRACTOR": "Contractor",
+      "SUBCONTRACTOR": "Subcontractor"
+    },
+    "detail": {
+      "role": "Role",
+      "branch": "Branch",
+      "allBranches": "All branches",
+      "email": "Email",
+      "jobTitle": "Job title",
+      "statusReason": "Reason for current status"
+    },
+    "editor": {
+      "details": "Role and details",
+      "role": "Role",
+      "ownRole": "You cannot change your own role.",
+      "noRoleAssign": "You do not have permission to change roles.",
+      "branch": "Branch",
+      "branchHint": "Limit this person to one branch, or leave it company-wide.",
+      "allBranches": "All branches (company-wide)",
+      "jobTitle": "Job title",
+      "employmentType": "Employment type",
+      "notRecorded": "Not recorded",
+      "phone": "Phone",
+      "employeeNumber": "Employee number",
+      "privateHint": "Private: only people who can manage users see this.",
+      "save": "Save changes",
+      "saved": "Saved.",
+      "access": "Access",
+      "accessBody": "Suspend someone for a while, or deactivate them when they leave. Their history is always kept; people are never deleted.",
+      "suspend": "Suspend",
+      "deactivate": "Deactivate",
+      "reactivate": "Reactivate",
+      "reason": "Reason (optional, kept in the activity log)",
+      "confirm": {
+        "SUSPENDED": {
+          "title": "Suspend {name}?",
+          "body": "They will be signed out at once and cannot sign in to this company until reactivated.",
+          "button": "Suspend"
+        },
+        "DEACTIVATED": {
+          "title": "Deactivate {name}?",
+          "body": "Use this when someone leaves. They are signed out and lose access. Their past work stays in your records.",
+          "button": "Deactivate"
+        },
+        "ACTIVE": {
+          "title": "Reactivate {name}?",
+          "body": "They will be able to sign in to this company again with their current role.",
+          "button": "Reactivate"
+        }
+      }
+    },
+    "inviteButton": "Invite people"
+  },
+  "roles": {
+    "create": "Create a custom role",
+    "createButton": "Create role",
+    "name": "Role name",
+    "description": "Description (optional)",
+    "builtIn": "Built-in",
+    "summary": "{permissions} permissions · {members} people",
+    "permissionsLabel": "What people with this role can do",
+    "onlyYours": "You can only give permissions that you have yourself.",
+    "savePermissions": "Save permissions",
+    "cancel": "Cancel",
+    "groups": {
+      "company": "Company",
+      "branch": "Branches",
+      "user": "People",
+      "role": "Roles",
+      "attendance": "Attendance",
+      "customer": "Customers",
+      "job": "Jobs",
+      "checklist": "Checklists",
+      "evidence": "Evidence",
+      "approval": "Approvals",
+      "quote": "Quotes",
+      "invoice": "Invoices",
+      "payment": "Payments",
+      "expense": "Expenses",
+      "report": "Reports",
+      "audit": "Activity log"
+    }
+  },
+  "roleNames": {
+    "owner": "Owner",
+    "admin": "Administrator",
+    "operations_manager": "Operations manager",
+    "dispatcher": "Dispatcher",
+    "supervisor": "Supervisor / inspector",
+    "field_staff": "Field staff",
+    "finance": "Finance",
+    "subcontractor": "Subcontractor"
+  },
+  "permissions": {
+    "company": {
+      "read": "View company profile",
+      "update": "Edit company profile and settings"
+    },
+    "branch": {
+      "manage": "Create and edit branches"
+    },
+    "user": {
+      "invite": "Invite users",
+      "read": "View users",
+      "update": "Edit and deactivate users"
+    },
+    "role": {
+      "read": "View roles",
+      "manage": "Create and edit custom roles",
+      "assign": "Assign roles to users"
+    },
+    "attendance": {
+      "read": "View attendance and time records"
+    },
+    "customer": {
+      "create": "Create customers",
+      "read": "View customers",
+      "update": "Edit customers, sites and contacts",
+      "export": "Export customer data"
+    },
+    "job": {
+      "create": "Create jobs",
+      "read": "View all jobs",
+      "read_assigned": "View jobs assigned to me",
+      "update": "Edit jobs",
+      "assign": "Assign staff to jobs",
+      "start": "Accept, start and submit assigned jobs",
+      "cancel": "Cancel jobs",
+      "close": "Close and archive jobs"
+    },
+    "checklist": {
+      "manage": "Manage job types and checklist templates"
+    },
+    "evidence": {
+      "upload": "Upload evidence",
+      "read": "View evidence",
+      "delete_request": "Request evidence deletion"
+    },
+    "approval": {
+      "request": "Send work for approval",
+      "review": "Approve or return work",
+      "override": "Override an approval decision"
+    },
+    "quote": {
+      "create": "Create and send quotes",
+      "read": "View quotes"
+    },
+    "invoice": {
+      "read": "View invoices",
+      "issue": "Issue invoices"
+    },
+    "payment": {
+      "record": "Record payments"
+    },
+    "expense": {
+      "create": "Submit expenses",
+      "approve": "Approve expenses"
+    },
+    "report": {
+      "read": "View reports and dashboards",
+      "export": "Export reports"
+    },
+    "audit": {
+      "read": "View the activity log"
+    }
   }
 }

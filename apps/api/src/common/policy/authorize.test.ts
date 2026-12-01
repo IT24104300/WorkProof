@@ -12,6 +12,7 @@ function member(overrides: Partial<AuthContext> = {}, perms: Permission[] = ['jo
     sessionId: 's1',
     tenantId: TENANT,
     membershipId: 'm1',
+    roleKey: 'operations_manager',
     permissions: new Set(perms),
     branchIds: null,
     customerId: null,
