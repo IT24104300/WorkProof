@@ -16,6 +16,12 @@ importers:
       '@axe-core/playwright':
         specifier: ^4.10.0
         version: 4.14.1(playwright-core@1.65.1)
+      '@electric-sql/pglite':
+        specifier: ^0.6.1
+        version: 0.6.1
+      '@electric-sql/pglite-socket':
+        specifier: ^0.3.1
+        version: 0.3.1(@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite@0.6.1)
       '@eslint/js':
         specifier: ^9.15.0
         version: 9.39.5
@@ -61,6 +67,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@node-rs/argon2':
+        specifier: ^2.0.0
+        version: 2.2.2
       '@prisma/client':
         specifier: ^6.0.0
         version: 6.19.3(prisma@6.19.3(typescript@5.9.3))(typescript@5.9.3)
@@ -85,6 +94,9 @@ importers:
       ioredis:
         specifier: ^5.4.1
         version: 5.11.1
+      nodemailer:
+        specifier: ^10.6.2
+        version: 10.6.2
       pino:
         specifier: ^9.5.0
         version: 9.14.0
@@ -107,6 +119,9 @@ importers:
       '@types/node':
         specifier: ^22.9.0
         version: 22.20.7
+      '@types/nodemailer':
+        specifier: ^8.0.2
+        version: 8.0.2
       '@types/supertest':
         specifier: ^6.0.2
         version: 6.0.3
@@ -161,6 +176,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
       tailwind-merge:
         specifier: ^2.5.4
         version: 2.6.2
@@ -299,6 +317,57 @@ packages:
     engines: {node: '>=22.12.0'}
     peerDependencies:
       playwright-core: '>= 1.0.0'
+
+  '@electric-sql/pglite-age@0.1.1':
+    resolution: {integrity: sha512-Atxqgop0vWLYw/K5rtHXKg8oKiPpNbe0PzNYD8Tk23BOyo9hVIgYRDMmeI2SJRZBO3KWS/Sx2ueW2Yvwn3yKFg==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_hashids@0.1.1':
+    resolution: {integrity: sha512-g5SyNkQbyYaAHuzsb4jlZJloxnTCHu+0jeb4wcPvI7zxUDkWz3vJ/S6aF4cSLl4TXESA9wh0sUVk61tBPhPuFg==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_ivm@0.1.1':
+    resolution: {integrity: sha512-mFFrd4dytfgdzoLEHxQojpaht3fitGUV85abPP7RExHkll8IY5MgmRcc/ZTSHnsq4BpirJblMdU/0eLO4Mhlkw==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_textsearch@0.1.1':
+    resolution: {integrity: sha512-fRmDvk1lOFbGfpNsbnqLUvisw+Ee9aQnRZxA4kuy0uYrGpV9nVJXlWKImW+mtnEOk9dIKm6pVi2s5YemEl8TzQ==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_uuidv7@0.1.1':
+    resolution: {integrity: sha512-OBHodg1yCzhw/zsC7ZbdmX/e0+vERbkTIhl/JAIme+KrKH2j40sp0tD/4weYUepQ8HQGaujee8Mg33heMnvPJA==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pgtap@0.1.1':
+    resolution: {integrity: sha512-RSUMvvgUP6LlsGvoja/HR2YeZbZ+HP2C3pASBMpV3wZayBonSPxCGOmHY9bx14SYswWp40Y+eJRrVdE+XZEZmQ==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pgvector@0.1.1':
+    resolution: {integrity: sha512-9TbcAjBrasPAR1mt80CSZPtFR4aBzfh8SHsCPOF3BHdl9DwSssn8zlZBi0ZfYpO9ExWOsGeqPKh5vjn2a6yeAg==}
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-socket@0.3.1':
+    resolution: {integrity: sha512-DxqHbwPHe8oxgRtOe23YfIDj9o5BtVyO4lYwwRtzyUjAdHh3K+vBmUaFZITFY+zcmrGV0mYrpoD8DbZasKoe0w==}
+    hasBin: true
+    peerDependencies:
+      '@electric-sql/pglite': 0.6.1
+      '@electric-sql/pglite-age': 0.1.1
+      '@electric-sql/pglite-pg_hashids': 0.1.1
+      '@electric-sql/pglite-pg_ivm': 0.1.1
+      '@electric-sql/pglite-pg_textsearch': 0.1.1
+      '@electric-sql/pglite-pg_uuidv7': 0.1.1
+      '@electric-sql/pglite-pgtap': 0.1.1
+      '@electric-sql/pglite-pgvector': 0.1.1
+
+  '@electric-sql/pglite@0.6.1':
+    resolution: {integrity: sha512-vdKk6mgzw8uqouCyPa20eNhPafF1OI5LXTvdWBj2plJhDHT2j5ohDdVdZUClJrWwU5MZZB018z68qZec/JmjRw==}
 
   '@eloqnt/config@0.1.2':
     resolution: {integrity: sha512-0pdjiCFur3M1fxuoPIoLS/ElTNerOdmkjToiLi399ITOLE/HRvHxJ5OjuOPQqPIZcbYXr2+WAWu3dnXMjt/WZg==}
@@ -1596,6 +1665,9 @@ packages:
   '@types/node@22.20.7':
     resolution: {integrity: sha512-F/Mcc4pD3YwXQCG50hb8BjB5RmrOere6hge7n2XHf0V8tpkZOVEjwYv9Ql7n0MpMn8Bv7+q12P9w6UHsBm0Sfw==}
 
+  '@types/nodemailer@8.0.2':
+    resolution: {integrity: sha512-c7M5ox8p0nEOfbJ2E9Qcmt8/QCu/VzsiAhzBiZbvky2PhKZDHpKB3sQHBM5MEZNkCfBOaS6S9//AGPRTNB7IaA==}
+
   '@types/qs@6.15.1':
     resolution: {integrity: sha512-GZHUBZR9hckSUhrxmp1nG6NwdpM9fCunJwyThLW1X3AyHgd9IlHb6VANpQQqDr2o/qQp6McZ3y/IA2rVzKzSbw==}
 
@@ -2699,6 +2771,10 @@ packages:
     resolution: {integrity: sha512-uSMWN9/XtWzxaE0d9ZNHe00Hda6028AXH3WRjTsK71neiPCSeL5nGSD9MXTQX/6Qx0k7Op1AyyinmIUw9fBzrg==}
     engines: {node: '>=18'}
 
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
+    engines: {node: '>=20.0.0'}
+
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
     engines: {node: '>=0.10.0'}
@@ -3058,6 +3134,9 @@ packages:
   serve-static@2.2.1:
     resolution: {integrity: sha512-xRXBn0pPqQTVQiC8wyQrKs2MOlX24zQ0POGaj0kultvoOCstBQM5yvOhAVSUwOMjQtTvsPWoNCHfPGwaaQJhTw==}
     engines: {node: '>= 18'}
+
+  server-only@0.0.1:
+    resolution: {integrity: sha512-qepMx2JxAa5jjfzxG79yPPq+8BuFToHd1hm7kI+Z4zAq1ftQiP7HcxMhDDItrbtwVeLg/cY2JnKnrcFkmiswNA==}
 
   setprototypeof@1.2.0:
     resolution: {integrity: sha512-E5LDX7Wrp85Kil5bhZv46j8jOeboKq5JMmYM3gVGdGH8xFpPWXUMsNrlODCrkoxMEeNi/XZIwuRvY4XNwYMJpw==}
@@ -3455,6 +3534,47 @@ snapshots:
     dependencies:
       axe-core: 4.14.1
       playwright-core: 1.65.1
+
+  '@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+
+  '@electric-sql/pglite-socket@0.3.1(@electric-sql/pglite-age@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_hashids@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_ivm@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_textsearch@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pg_uuidv7@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgtap@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite-pgvector@0.1.1(@electric-sql/pglite@0.6.1))(@electric-sql/pglite@0.6.1)':
+    dependencies:
+      '@electric-sql/pglite': 0.6.1
+      '@electric-sql/pglite-age': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pg_hashids': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pg_ivm': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pg_textsearch': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pg_uuidv7': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pgtap': 0.1.1(@electric-sql/pglite@0.6.1)
+      '@electric-sql/pglite-pgvector': 0.1.1(@electric-sql/pglite@0.6.1)
+
+  '@electric-sql/pglite@0.6.1': {}
 
   '@eloqnt/config@0.1.2': {}
 
@@ -4333,6 +4453,10 @@ snapshots:
   '@types/node@22.20.7':
     dependencies:
       undici-types: 6.21.0
+
+  '@types/nodemailer@8.0.2':
+    dependencies:
+      '@types/node': 22.20.7
 
   '@types/qs@6.15.1': {}
 
@@ -5549,6 +5673,8 @@ snapshots:
 
   node-releases@2.0.66: {}
 
+  nodemailer@10.6.2: {}
+
   normalize-path@3.0.0: {}
 
   npm-run-path@5.3.0:
@@ -5929,6 +6055,8 @@ snapshots:
       send: 1.2.1
     transitivePeerDependencies:
       - supports-color
+
+  server-only@0.0.1: {}
 
   setprototypeof@1.2.0: {}
 

@@ -1,5 +1,8 @@
 import { Router } from 'express';
+import { authRouter, invitationsRouter } from './modules/auth/auth.routes';
+import { branchesRouter } from './modules/branches/branches.routes';
 import { healthRouter } from './modules/health/health.routes';
+import { companyRouter } from './modules/tenants/tenants.routes';
 
 /**
  * Every module router and the path it is mounted at under /api/v1.
@@ -8,6 +11,10 @@ import { healthRouter } from './modules/health/health.routes';
  */
 export const MOUNTED: Readonly<Record<string, Router>> = {
   '/health': healthRouter,
+  '/auth': authRouter,
+  '/invitations': invitationsRouter,
+  '/company': companyRouter,
+  '/branches': branchesRouter,
 };
 
 export const apiRouter = Router();

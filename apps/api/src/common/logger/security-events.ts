@@ -12,7 +12,8 @@ export type SecurityEvent =
   | 'rate_limit.exceeded'
   | 'csrf.rejected'
   | 'webhook.signature_invalid'
-  | 'idempotency.key_reused';
+  | 'idempotency.key_reused'
+  | 'auth.account_locked';
 
 export function logSecurityEvent(
   req: Request,

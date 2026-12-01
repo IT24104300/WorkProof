@@ -1,22 +1,21 @@
-import {
-  MODULE_KEYS,
-  PLATFORM_PERMISSIONS,
-  TENANT_PERMISSIONS,
-  type AccessContext,
-} from '@workproof/shared';
+import 'server-only';
+import { MODULE_KEYS, PLATFORM_PERMISSIONS, type AccessContext } from '@workproof/shared';
 import type { Surface } from '@/components/layout/nav-config';
+import { getMe } from './session';
 
 /**
- * What the signed-in viewer can see: their permissions and the plan modules
- * enabled for their tenant.
+ * What the signed-in viewer can see: their permissions (from GET /auth/me) and
+ * the plan modules enabled for their company.
  *
- * TODO(F1/F2): read this from the session (GET /api/v1/auth/me). Until sign-in
- * exists, every surface shows everything so all screens can be reached in dev.
- * This only hides UI; the API enforces permissions on every request.
+ * Plans and per-tenant modules arrive with subscriptions (F16); until then every
+ * module is on. This only hides UI; the API enforces permissions on every request.
  */
 export async function getViewerAccess(surface: Surface): Promise<AccessContext> {
-  return {
-    permissions: surface === 'admin' ? [...PLATFORM_PERMISSIONS] : [...TENANT_PERMISSIONS],
-    modules: [...MODULE_KEYS],
-  };
+  const me = await getMe();
+  if (!me) return { permissions: [], modules: [] };
+  const permissions =
+    surface === 'admin' && me.user.isPlatformAdmin
+      ? [...PLATFORM_PERMISSIONS]
+      : (me.membership?.permissions ?? []);
+  return { permissions, modules: [...MODULE_KEYS] };
 }

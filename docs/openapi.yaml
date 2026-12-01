@@ -24,6 +24,14 @@ servers:
 tags:
   - name: Health
     description: Liveness and readiness for load balancers and deploys.
+  - name: Auth
+    description: Sign-up, sign-in, sessions, password reset, email confirmation and two-step sign-in (F1).
+  - name: Invitations
+    description: Joining a company from an invitation (F1; invitations are sent in F2).
+  - name: Company
+    description: Company profile and setup checklist (F1).
+  - name: Branches
+    description: Company branches (F1).
 
 paths:
   /health:
@@ -76,6 +84,394 @@ paths:
                   meta: { $ref: '#/components/schemas/Meta' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Register a company and its owner (AC-01)
+      description: Creates the company workspace, the owner account and a signed-in session, records Terms/Privacy acceptance and emails an address-confirmation link. Rate limited.
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/RegisterInput' } } }
+      responses:
+        '201': { $ref: '#/components/responses/Me' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in with email and password
+      description: Sets the session cookie. If two-step sign-in is on, returns { mfaRequired true } and the session only works after POST /auth/mfa/verify. Ten wrong passwords lock the account for 15 minutes.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        '200':
+          description: Signed in, or waiting for the MFA code.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/MeEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        {
+                          type: object,
+                          properties: { mfaRequired: { type: boolean, const: true } },
+                        }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/mfa/verify:
+    post:
+      tags: [Auth]
+      operationId: verifyMfa
+      summary: Finish signing in with the authenticator code
+      requestBody: { $ref: '#/components/requestBodies/MfaCode' }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out (revokes this session)
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/logout-all:
+    post:
+      tags: [Auth]
+      operationId: logoutAll
+      summary: Sign out on every device
+      description: Revokes all of the user's sessions, for example when an account may be compromised.
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Rotate the session token
+      description: Issues a new session cookie; the old token stops working at once.
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: The signed-in user, their open company, role and permissions
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/switch-tenant:
+    post:
+      tags: [Auth]
+      operationId: switchTenant
+      summary: Open another company the user belongs to
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [tenantId],
+                properties: { tenantId: { type: string, format: uuid } },
+              }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /auth/forgot-password:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      summary: Email a password-reset link
+      description: Always answers the same, whether or not the account exists.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [email],
+                properties: { email: { type: string, format: email } },
+              }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/reset-password:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      summary: Set a new password from the emailed link
+      description: The link works once, for one hour. All the user's sessions are signed out.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Confirm the email address from the emailed link
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Token' }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      operationId: resendVerification
+      summary: Send the address-confirmation email again
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/mfa/setup:
+    post:
+      tags: [Auth]
+      operationId: setupMfa
+      summary: Start two-step sign-in setup
+      description: Needs a confirmed email address (403 otherwise). Returns a new secret and an otpauth link for an authenticator app. Not active until confirmed with POST /auth/mfa/enable.
+      responses:
+        '200':
+          description: Secret for the authenticator app.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [secret, otpauthUri]
+                    properties:
+                      secret: { type: string }
+                      otpauthUri: { type: string }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /auth/mfa/enable:
+    post:
+      tags: [Auth]
+      operationId: enableMfa
+      summary: Turn on two-step sign-in with a first code
+      requestBody: { $ref: '#/components/requestBodies/MfaCode' }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /auth/mfa/disable:
+    post:
+      tags: [Auth]
+      operationId: disableMfa
+      summary: Turn off two-step sign-in (needs a current code)
+      requestBody: { $ref: '#/components/requestBodies/MfaCode' }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /invitations/lookup:
+    post:
+      tags: [Invitations]
+      operationId: lookupInvitation
+      summary: Show the invitation before accepting
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Token' }
+      responses:
+        '200':
+          description: Invitation details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [email, companyName, roleName, existingAccount]
+                    properties:
+                      email: { type: string }
+                      companyName: { type: string }
+                      roleName: { type: string }
+                      existingAccount: { type: boolean }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invitations/accept:
+    post:
+      tags: [Invitations]
+      operationId: acceptInvitation
+      summary: Join a company from an invitation
+      description: New users give a name and password; existing users confirm with their password. Signs the user in to that company.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password, acceptTerms]
+              properties:
+                token: { type: string }
+                name: { type: string, description: New users only. }
+                password: { type: string }
+                acceptTerms: { type: boolean, const: true }
+      responses:
+        '200': { $ref: '#/components/responses/Me' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /company:
+    get:
+      tags: [Company]
+      operationId: getCompany
+      summary: The open company's profile (company.read)
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [Company]
+      operationId: updateCompany
+      summary: Update the company profile (company.update)
+      requestBody:
+        required: true
+        content:
+          { application/json: { schema: { $ref: '#/components/schemas/UpdateCompanyInput' } } }
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /company/onboarding:
+    get:
+      tags: [Company]
+      operationId: getOnboarding
+      summary: Guided setup checklist (company.read)
+      responses:
+        '200':
+          description: Setup steps and progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [steps, completed, total]
+                    properties:
+                      steps:
+                        type: array
+                        items:
+                          type: object
+                          required: [key, href, done]
+                          properties:
+                            key:
+                              {
+                                type: string,
+                                enum:
+                                  [
+                                    companyProfile,
+                                    inviteStaff,
+                                    addCustomer,
+                                    createJob,
+                                    completeJob,
+                                  ],
+                              }
+                            href: { type: string }
+                            done: { type: boolean }
+                      completed: { type: integer }
+                      total: { type: integer }
+                  meta: { $ref: '#/components/schemas/Meta' }
+  /branches:
+    get:
+      tags: [Branches]
+      operationId: listBranches
+      summary: List branches (company.read)
+      description: Members tied to one branch only see that branch.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of branches.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Branch' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+    post:
+      tags: [Branches]
+      operationId: createBranch
+      summary: Add a branch (branch.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+                address: { type: string, maxLength: 500 }
+                timezone: { type: string, description: IANA zone; empty means the company zone }
+      responses:
+        '201': { $ref: '#/components/responses/Branch' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /branches/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Branches]
+      operationId: getBranch
+      summary: One branch (company.read)
+      responses:
+        '200': { $ref: '#/components/responses/Branch' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Branches]
+      operationId: updateBranch
+      summary: Update a branch (branch.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                address: { type: [string, 'null'] }
+                timezone: { type: [string, 'null'] }
+                status: { type: string, enum: [ACTIVE, INACTIVE] }
+      responses:
+        '200': { $ref: '#/components/responses/Branch' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -113,6 +509,21 @@ components:
       in: query
       schema: { type: integer, minimum: 1, default: 1 }
 
+  requestBodies:
+    MfaCode:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code]
+            properties: { code: { type: string, pattern: '^[0-9]{6}$' } }
+    Token:
+      required: true
+      content:
+        application/json:
+          schema: { type: object, required: [token], properties: { token: { type: string } } }
+
   schemas:
     Meta:
       type: object
@@ -135,6 +546,122 @@ components:
             page: { type: integer }
             limit: { type: integer }
             total: { type: integer }
+    RegisterInput:
+      type: object
+      required:
+        [
+          companyName,
+          name,
+          email,
+          password,
+          countryCode,
+          timezone,
+          baseCurrency,
+          language,
+          businessCategory,
+          acceptTerms,
+        ]
+      properties:
+        companyName: { type: string, minLength: 2, maxLength: 120 }
+        name: { type: string, maxLength: 120 }
+        email: { type: string, format: email }
+        password:
+          {
+            type: string,
+            minLength: 12,
+            maxLength: 128,
+            description: Common and breached passwords are refused.,
+          }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        timezone: { type: string, examples: [Asia/Colombo] }
+        baseCurrency: { type: string, pattern: '^[A-Z]{3}$', examples: [LKR] }
+        language: { type: string, enum: [en, ta] }
+        businessCategory:
+          {
+            type: string,
+            enum:
+              [cleaning, maintenance, construction, facilities, landscaping, pest_control, other],
+          }
+        acceptTerms: { type: boolean, const: true }
+    Me:
+      type: object
+      required: [user, activeTenant, membership, memberships]
+      properties:
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+            name: { type: string }
+            language: { type: [string, 'null'] }
+            emailVerified: { type: boolean }
+            mfaEnabled: { type: boolean }
+            isPlatformAdmin: { type: boolean }
+        activeTenant:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            slug: { type: string }
+            countryCode: { type: string }
+            timezone: { type: string }
+            baseCurrency: { type: string }
+            defaultLanguage: { type: string }
+        membership:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            branchId: { type: [string, 'null'] }
+            role: { type: object, properties: { key: { type: string }, name: { type: string } } }
+            permissions: { type: array, items: { type: string } }
+        memberships:
+          type: array
+          items:
+            type: object
+            properties:
+              tenantId: { type: string }
+              tenantName: { type: string }
+              roleName: { type: string }
+    MeEnvelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Me' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    Company:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        countryCode: { type: string }
+        timezone: { type: string }
+        baseCurrency: { type: string }
+        defaultLanguage: { type: string }
+        businessCategory: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, CLOSED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    UpdateCompanyInput:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        countryCode: { type: string }
+        timezone: { type: string }
+        baseCurrency: { type: string }
+        defaultLanguage: { type: string, enum: [en, ta] }
+        businessCategory: { type: string }
+    Branch:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: [string, 'null'] }
+        timezone: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
     Money:
       type: object
       required: [amount, currency]
@@ -180,6 +707,44 @@ components:
             requestId: req_123
 
   responses:
+    Me:
+      description: The signed-in user and their open company.
+      content: { application/json: { schema: { $ref: '#/components/schemas/MeEnvelope' } } }
+    Done:
+      description: Done.
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties: { data: { type: object }, meta: { $ref: '#/components/schemas/Meta' } },
+            }
+    Company:
+      description: Company profile.
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties:
+                {
+                  data: { $ref: '#/components/schemas/Company' },
+                  meta: { $ref: '#/components/schemas/Meta' },
+                },
+            }
+    Branch:
+      description: A branch.
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties:
+                {
+                  data: { $ref: '#/components/schemas/Branch' },
+                  meta: { $ref: '#/components/schemas/Meta' },
+                },
+            }
     ValidationError:
       description: The request is malformed or failed validation.
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

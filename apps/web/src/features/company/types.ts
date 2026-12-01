@@ -1,0 +1,26 @@
+/** Mirrors of the API's company and branch DTOs (apps/api tenants/branches mappers). */
+export interface Company {
+  id: string;
+  name: string;
+  slug: string;
+  countryCode: string;
+  timezone: string;
+  baseCurrency: string;
+  defaultLanguage: string;
+  businessCategory: string | null;
+  status: string;
+}
+
+export interface Branch {
+  id: string;
+  name: string;
+  address: string | null;
+  timezone: string | null;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface Onboarding {
+  steps: { key: string; href: string; done: boolean }[];
+  completed: number;
+  total: number;
+}

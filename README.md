@@ -26,6 +26,28 @@ Demo login after seeding: `owner@demo.workproof.local` / `demo-password-123` (lo
 
 Check the API: <http://localhost:4000/api/v1/health> and `/api/v1/health/ready` (checks the DB).
 
+Emails (address confirmation, password reset) go to Mailpit at <http://localhost:8025> with
+`EMAIL_TRANSPORT=smtp`. With the default `EMAIL_TRANSPORT=log` the full email, including
+its link, is printed in the API log instead.
+
+### No Docker? Quick local database
+
+`pnpm db:lite` runs Postgres inside Node (PGlite), with nothing to install. In a second
+terminal, point the app at it and set it up:
+
+```bash
+pnpm db:lite                  # keeps running; data is saved in .pglite/
+export DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable&pgbouncer=true&connection_limit=1"
+export DIRECT_URL="$DATABASE_URL"
+pnpm --filter @workproof/db migrate:deploy && pnpm db:seed
+pnpm --filter @workproof/api dev   # and pnpm --filter @workproof/web dev
+```
+
+Limits: PGlite always runs as the database superuser, so **Row-Level Security is not
+enforced** and the RLS isolation tests fail there. Redis-backed features need Docker.
+Use it for building screens and API logic; GitHub CI checks isolation against real
+Postgres on every push.
+
 ## Scripts
 
 | Command            | What it does                                                                                  |
@@ -40,6 +62,7 @@ Check the API: <http://localhost:4000/api/v1/health> and `/api/v1/health/ready` 
 | `pnpm e2e:install` | Download Playwright Chromium (only needed without `PW_CHANNEL`)                               |
 | `pnpm db:migrate`  | `prisma migrate dev`                                                                          |
 | `pnpm db:seed`     | Seed permissions, roles and the demo tenant                                                   |
+| `pnpm db:lite`     | Postgres in Node without Docker (no RLS; see above)                                           |
 
 ## Layout
 

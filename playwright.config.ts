@@ -1,16 +1,18 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * End-to-end tests (plan: e2e/, spec §21). Runs against the production build of
- * the web app, on a desktop and a phone-sized browser.
+ * End-to-end tests (plan: e2e/, spec §21). Run against production builds of the
+ * web app and the API, on a desktop and a phone-sized browser.
  *
  *   pnpm build && pnpm e2e
  *
- * Set PW_CHANNEL=msedge (or chrome) to use an installed browser instead of
- * downloading Playwright's Chromium (`pnpm e2e:install`).
+ * The API needs a migrated, seeded database (DATABASE_URL). Set PW_CHANNEL=msedge
+ * (or chrome) to use an installed browser instead of downloading Chromium
+ * (`pnpm e2e:install`).
  */
 const channel = process.env.PW_CHANNEL || undefined;
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+export const OWNER_STATE = 'e2e/.auth/owner.json';
 
 export default defineConfig({
   testDir: './e2e',
@@ -23,15 +25,35 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], channel } },
-    { name: 'mobile', use: { ...devices['Pixel 7'], channel } },
+    // Registers one company and saves its owner's sign-in for the other tests.
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
+    {
+      name: 'desktop',
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], channel, storageState: OWNER_STATE },
+    },
+    {
+      name: 'mobile',
+      dependencies: ['setup'],
+      use: { ...devices['Pixel 7'], channel, storageState: OWNER_STATE },
+    },
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : {
-        command: 'pnpm --filter @workproof/web start',
-        url: `${baseURL}/login`,
-        reuseExistingServer: !process.env.CI,
-        timeout: 120_000,
-      },
+    : [
+        {
+          command: 'pnpm --filter @workproof/api start',
+          url: 'http://localhost:4000/api/v1/health',
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+          // Every test signs up its own company from the same address.
+          env: { RATE_LIMIT_SCALE: '100', EMAIL_TRANSPORT: 'log' },
+        },
+        {
+          command: 'pnpm --filter @workproof/web start',
+          url: `${baseURL}/login`,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+      ],
 });

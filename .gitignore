@@ -25,3 +25,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Playwright sign-in state (contains session cookies)
+e2e/.auth
+
+# Local PGlite database (pnpm db:lite)
+.pglite

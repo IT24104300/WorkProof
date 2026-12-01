@@ -17,6 +17,22 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
   SMTP_URL: z.string().optional(),
+  /**
+   * How emails go out: "smtp" (SMTP_URL, Mailpit locally), "log" (printed to the
+   * API log, for running without a mail server) or "memory" (kept for tests).
+   */
+  EMAIL_TRANSPORT: z.enum(['smtp', 'log', 'memory']).default('log'),
+  EMAIL_FROM: z.string().default('WorkProof <no-reply@workproof.local>'),
+  /** Rate-limit counters: "memory" for one instance, "redis" when running several. */
+  RATE_LIMIT_STORE: z.enum(['memory', 'redis']).default('memory'),
+  /** Multiplies every rate limit. Tests raise it; production leaves it at 1. */
+  RATE_LIMIT_SCALE: z.coerce.number().min(1).max(10_000).default(1),
+  /** Check new passwords against known breaches (Have I Been Pwned, k-anonymity). */
+  BREACHED_PASSWORD_CHECK: z.enum(['off', 'hibp']).default('off'),
+  /** Current Terms of Service / Privacy Policy versions users accept at sign-up. */
+  TERMS_VERSION: z.string().default('2026-11-01'),
+  PRIVACY_VERSION: z.string().default('2026-11-01'),
+  SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   OPENAI_API_KEY: z.string().optional(),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
 });
@@ -30,7 +46,12 @@ function loadEnv(): Env {
     const issues = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Invalid environment variables:\n${issues.join('\n')}`);
   }
-  return parsed.data;
+  const data = parsed.data;
+  // spec §14 breached-password controls: on by default in staging and production.
+  if (!process.env.BREACHED_PASSWORD_CHECK && ['staging', 'production'].includes(data.APP_ENV)) {
+    data.BREACHED_PASSWORD_CHECK = 'hibp';
+  }
+  return data;
 }
 
 export const env = loadEnv();

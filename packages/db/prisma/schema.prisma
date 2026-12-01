@@ -10,7 +10,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider  = "postgresql"
   // The app connects as workproof_app (RLS applies). Migrations use the owner account.
   url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
@@ -39,15 +39,19 @@ enum RecordStatus {
 }
 
 model Tenant {
-  id           String       @id @default(uuid()) @db.Uuid
-  name         String
-  slug         String       @unique
-  countryCode  String       @map("country_code") @db.Char(2)
-  timezone     String       @default("UTC")
-  baseCurrency String       @map("base_currency") @db.Char(3)
-  status       TenantStatus @default(ACTIVE)
-  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String       @id @default(uuid()) @db.Uuid
+  name             String
+  slug             String       @unique
+  countryCode      String       @map("country_code") @db.Char(2)
+  timezone         String       @default("UTC")
+  baseCurrency     String       @map("base_currency") @db.Char(3)
+  /// UI language for new members and customer messages ("en", "ta").
+  defaultLanguage  String       @default("en") @map("default_language")
+  /// e.g. "cleaning", "maintenance", "construction" (spec §6.1).
+  businessCategory String?      @map("business_category")
+  status           TenantStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   branches       Branch[]
   memberships    Membership[]
@@ -60,40 +64,90 @@ model Tenant {
 }
 
 model User {
-  id              String     @id @default(uuid()) @db.Uuid
-  email           String     @unique
-  name            String
-  passwordHash    String?    @map("password_hash")
-  providerId      String?    @unique @map("provider_id")
-  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(6)
-  isPlatformAdmin Boolean    @default(false) @map("is_platform_admin")
-  status          UserStatus @default(ACTIVE)
-  lastLoginAt     DateTime?  @map("last_login_at") @db.Timestamptz(6)
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String     @id @default(uuid()) @db.Uuid
+  email            String     @unique
+  name             String
+  passwordHash     String?    @map("password_hash")
+  providerId       String?    @unique @map("provider_id")
+  emailVerifiedAt  DateTime?  @map("email_verified_at") @db.Timestamptz(6)
+  isPlatformAdmin  Boolean    @default(false) @map("is_platform_admin")
+  status           UserStatus @default(ACTIVE)
+  lastLoginAt      DateTime?  @map("last_login_at") @db.Timestamptz(6)
+  /// Preferred UI language; falls back to the tenant default.
+  language         String?
+  /// Consecutive failed sign-ins; the account locks for a while after too many (spec §19).
+  failedLoginCount Int        @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?  @map("locked_until") @db.Timestamptz(6)
+  /// TOTP secret, AES-256-GCM encrypted. Never stored or logged in plain text.
+  mfaSecretEnc     String?    @map("mfa_secret_enc")
+  mfaEnabledAt     DateTime?  @map("mfa_enabled_at") @db.Timestamptz(6)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  memberships Membership[]
-  sessions    Session[]
+  memberships      Membership[]
+  sessions         Session[]
+  tokens           UserToken[]
+  legalAcceptances LegalAcceptance[]
 
   @@map("users")
 }
 
 model Session {
-  id               String    @id @default(uuid()) @db.Uuid
-  userId           String    @map("user_id") @db.Uuid
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
   /// SHA-256 of the refresh/session token. The raw token is never stored.
-  tokenHash        String    @unique @map("token_hash")
-  activeTenantId   String?   @map("active_tenant_id") @db.Uuid
-  userAgent        String?   @map("user_agent")
-  ipAddress        String?   @map("ip_address")
-  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
-  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  tokenHash      String    @unique @map("token_hash")
+  activeTenantId String?   @map("active_tenant_id") @db.Uuid
+  userAgent      String?   @map("user_agent")
+  ipAddress      String?   @map("ip_address")
+  /// Signed in with a password but the second factor is not entered yet.
+  mfaPending     Boolean   @default(false) @map("mfa_pending")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("sessions")
+}
+
+enum UserTokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// One-time links sent by email. Only the SHA-256 of the token is stored.
+model UserToken {
+  id        String           @id @default(uuid()) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   UserTokenPurpose
+  tokenHash String           @unique @map("token_hash")
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(6)
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("user_tokens")
+}
+
+/// Which version of the Terms of Service / Privacy Policy a user accepted, and when (spec §6.1).
+model LegalAcceptance {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  /// "terms" or "privacy"
+  document   String
+  version    String
+  acceptedAt DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  ipAddress  String?  @map("ip_address")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, document])
+  @@map("legal_acceptances")
 }
 
 model Branch {
@@ -290,15 +344,15 @@ model ActivityEvent {
 
 /// Transactional outbox: domain events written with the change, delivered by the worker.
 model OutboxEvent {
-  id           String    @id @default(uuid()) @db.Uuid
-  tenantId     String?   @map("tenant_id") @db.Uuid
-  eventType    String    @map("event_type")
-  payload      Json
-  attempts     Int       @default(0)
-  lastError    String?   @map("last_error")
-  availableAt  DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
-  processedAt  DateTime? @map("processed_at") @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String?   @map("tenant_id") @db.Uuid
+  eventType   String    @map("event_type")
+  payload     Json
+  attempts    Int       @default(0)
+  lastError   String?   @map("last_error")
+  availableAt DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@index([processedAt, availableAt])
   @@map("outbox_events")

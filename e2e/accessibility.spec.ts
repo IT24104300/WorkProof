@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { SIGNED_OUT } from './helpers';
 
 /**
  * Spec §10 accessibility baseline: automated WCAG 2.2 A/AA checks (axe-core) on
@@ -8,10 +9,13 @@ import { expect, test } from '@playwright/test';
  * still done by hand before release (Appendix E).
  */
 const PAGES = [
-  '/login',
   '/app/overview',
   '/app/jobs/J-1001',
   '/app/search?q=boiler',
+  '/app/onboarding',
+  '/app/settings/company',
+  '/app/settings/branches',
+  '/app/account',
   '/app/settings/users',
   '/staff',
   '/staff/capture',
@@ -20,12 +24,36 @@ const PAGES = [
   '/offline',
 ];
 
+/** Pages only seen signed out. */
+const PUBLIC_PAGES = [
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password?token=x',
+  '/legal/terms',
+];
+
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 for (const locale of ['en', 'ta']) {
   test.describe(`accessibility (${locale})`, () => {
     test.beforeEach(async ({ context, baseURL }) => {
       await context.addCookies([{ name: 'NEXT_LOCALE', value: locale, url: baseURL! }]);
+    });
+
+    test.describe('signed out', () => {
+      test.use({ storageState: SIGNED_OUT });
+      for (const path of PUBLIC_PAGES) {
+        test(`${path} has no WCAG A/AA violations`, async ({ page }) => {
+          await page.goto(path);
+          const results = await new AxeBuilder({ page }).withTags(WCAG).analyze();
+          expect(
+            results.violations.map(
+              (v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
+            ),
+          ).toEqual([]);
+        });
+      }
     });
 
     for (const path of PAGES) {

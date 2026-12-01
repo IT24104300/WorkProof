@@ -1,7 +1,9 @@
-import { Bell, CircleUser, Plus } from 'lucide-react';
+import { Bell, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { canAccess, type AccessContext } from '@workproof/shared';
+import { AccountMenu } from '@/features/auth/components/AccountMenu';
+import { getMe } from '@/lib/session';
 import { GlobalSearch } from './GlobalSearch';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Logo } from './Logo';
@@ -10,6 +12,7 @@ import { SURFACES, type Surface } from './nav-config';
 export async function Topbar({ surface, access }: { surface: Surface; access: AccessContext }) {
   const t = await getTranslations('common');
   const { home, search } = SURFACES[surface];
+  const me = await getMe();
   // Create-job stays one tap away from every company page (spec §5 navigation rules).
   const canCreateJob = surface === 'company' && canAccess({ permission: 'job.create' }, access);
 
@@ -31,7 +34,7 @@ export async function Topbar({ surface, access }: { surface: Surface; access: Ac
           </Link>
         )}
         <LanguageSwitcher />
-        {/* F9 wires the notification bell; F1 wires the account menu. */}
+        {/* F9 wires the notification bell. */}
         <button
           type="button"
           aria-label={t('notifications')}
@@ -39,13 +42,13 @@ export async function Topbar({ surface, access }: { surface: Surface; access: Ac
         >
           <Bell aria-hidden className="size-5" />
         </button>
-        <button
-          type="button"
-          aria-label={t('account')}
-          className="grid size-touch place-items-center rounded-md text-muted-foreground hover:bg-muted"
-        >
-          <CircleUser aria-hidden className="size-5" />
-        </button>
+        {me && (
+          <AccountMenu
+            name={me.user.name}
+            email={me.user.email}
+            company={me.activeTenant?.name ?? ''}
+          />
+        )}
       </div>
     </header>
   );
