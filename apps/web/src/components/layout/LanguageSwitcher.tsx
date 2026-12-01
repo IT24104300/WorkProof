@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useTransition } from 'react';
+import { useHydrated } from '@/components/ui/form';
 
 const OPTIONS = [
   { value: 'en', label: 'English' },
@@ -15,13 +16,15 @@ export function LanguageSwitcher() {
   const router = useRouter();
   const t = useTranslations('common');
   const [pending, startTransition] = useTransition();
+  // A choice made before the page is ready would be lost, so wait until it is.
+  const hydrated = useHydrated();
 
   return (
     <label className="flex items-center gap-2 text-sm">
       <span className="sr-only">{t('language')}</span>
       <select
         value={locale}
-        disabled={pending}
+        disabled={pending || !hydrated}
         onChange={(e) => {
           document.cookie = `NEXT_LOCALE=${e.target.value}; path=/; max-age=31536000; samesite=lax`;
           startTransition(() => router.refresh());

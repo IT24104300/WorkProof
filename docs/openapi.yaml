@@ -30,6 +30,10 @@ tags:
     description: Joining a company from an invitation (F1; invitations are sent in F2).
   - name: Company
     description: Company profile and setup checklist (F1).
+  - name: Users
+    description: Team members, invitations and user states (F2).
+  - name: Roles
+    description: Built-in and custom roles and the permission catalogue (F2).
   - name: Branches
     description: Company branches (F1).
 
@@ -472,6 +476,247 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: List team members (user.read)
+      description: Members tied to one branch only see that branch's people. Phone and employee number are only included for callers with user.update.
+      parameters:
+        - {
+            name: status,
+            in: query,
+            schema: { type: string, enum: [ACTIVE, SUSPENDED, DEACTIVATED] },
+          }
+        - {
+            name: q,
+            in: query,
+            description: Search by name or email.,
+            schema: { type: string, maxLength: 100 },
+          }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of members.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Member' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Users]
+      operationId: inviteUser
+      summary: Invite someone by email (user.invite)
+      description: Needs a confirmed email address. Emails a single-use link that expires in 7 days; inviting the same email again replaces the earlier invitation. You cannot invite with a role that has permissions you do not hold, and only owners can invite owners.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, roleId]
+              properties:
+                email: { type: string, format: email }
+                roleId: { type: string, format: uuid }
+                branchId: { type: [string, 'null'], format: uuid }
+                jobTitle: { type: string, maxLength: 120 }
+                employmentType: { type: string, enum: [EMPLOYEE, CONTRACTOR, SUBCONTRACTOR] }
+      responses:
+        '201': { $ref: '#/components/responses/Invitation' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /users/{id}:
+    parameters:
+      - {
+          name: id,
+          in: path,
+          required: true,
+          description: The user's id.,
+          schema: { type: string, format: uuid },
+        }
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: One team member (user.read)
+      responses:
+        '200':
+          description: The member.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Member' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Users]
+      operationId: updateUser
+      summary: Change a member's role, branch, status or details (user.update)
+      description: Changing the role also needs role.assign. Nobody can change their own role or status; only owners can change owners; the company always keeps one active owner. Suspending or deactivating signs the person out of the company at once. People are never deleted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                roleId: { type: string, format: uuid }
+                branchId: { type: [string, 'null'], format: uuid }
+                status: { type: string, enum: [ACTIVE, SUSPENDED, DEACTIVATED] }
+                statusReason: { type: [string, 'null'], maxLength: 500 }
+                jobTitle: { type: [string, 'null'] }
+                employmentType:
+                  { type: [string, 'null'], enum: [EMPLOYEE, CONTRACTOR, SUBCONTRACTOR, null] }
+                phone: { type: [string, 'null'] }
+                employeeNumber: { type: [string, 'null'] }
+      responses:
+        '200':
+          description: The updated member.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Member' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invitations:
+    get:
+      tags: [Users]
+      operationId: listInvitations
+      summary: Open invitations (user.invite)
+      responses:
+        '200':
+          description: Pending and expired, not yet accepted or cancelled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Invitation' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+  /invitations/{id}/resend:
+    post:
+      tags: [Users]
+      operationId: resendInvitation
+      summary: Send the invitation again with a new link (user.invite)
+      description: The previous link stops working. The new one expires in 7 days.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { $ref: '#/components/responses/Invitation' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invitations/{id}/revoke:
+    post:
+      tags: [Users]
+      operationId: revokeInvitation
+      summary: Cancel an invitation (user.invite)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { $ref: '#/components/responses/Done' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /roles:
+    get:
+      tags: [Roles]
+      operationId: listRoles
+      summary: Built-in roles and this company's custom roles (role.read)
+      responses:
+        '200':
+          description: Roles with their permissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Role' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+    post:
+      tags: [Roles]
+      operationId: createRole
+      summary: Create a custom role (role.manage)
+      description: Only company permissions, and only ones the caller holds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 60 }
+                description: { type: string, maxLength: 300 }
+                permissions: { type: array, items: { type: string } }
+      responses:
+        '201': { $ref: '#/components/responses/Role' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /roles/{id}/permissions:
+    put:
+      tags: [Roles]
+      operationId: replaceRolePermissions
+      summary: Replace a custom role's permissions (role.manage)
+      description: Built-in roles cannot be changed (409).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [permissions]
+              properties:
+                permissions: { type: array, items: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/Role' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /permissions:
+    get:
+      tags: [Roles]
+      operationId: listPermissions
+      summary: The permission catalogue for building roles (role.read)
+      responses:
+        '200':
+          description: Every company permission with its group and description.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, group, description]
+                      properties:
+                        key: { type: string, examples: [user.invite] }
+                        group: { type: string, examples: [user] }
+                        description: { type: string }
+                  meta: { $ref: '#/components/schemas/Meta' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -662,6 +907,57 @@ components:
         status: { type: string, enum: [ACTIVE, INACTIVE] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    Member:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: The user's id. }
+        membershipId: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string }
+        emailVerified: { type: boolean }
+        status: { type: string, enum: [ACTIVE, SUSPENDED, DEACTIVATED] }
+        statusChangedAt: { type: [string, 'null'], format: date-time }
+        statusReason: { type: [string, 'null'] }
+        role:
+          {
+            type: object,
+            properties: { id: { type: string }, key: { type: string }, name: { type: string } },
+          }
+        branch:
+          { type: [object, 'null'], properties: { id: { type: string }, name: { type: string } } }
+        jobTitle: { type: [string, 'null'] }
+        employmentType:
+          { type: [string, 'null'], enum: [EMPLOYEE, CONTRACTOR, SUBCONTRACTOR, null] }
+        lastLoginAt: { type: [string, 'null'], format: date-time }
+        joinedAt: { type: string, format: date-time }
+        phone: { type: [string, 'null'], description: Only for callers with user.update. }
+        employeeNumber: { type: [string, 'null'], description: Only for callers with user.update. }
+    Invitation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        role:
+          {
+            type: object,
+            properties: { id: { type: string }, key: { type: string }, name: { type: string } },
+          }
+        branchId: { type: [string, 'null'] }
+        status: { type: string, enum: [PENDING, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+        lastSentAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+    Role:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        key: { type: string }
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        isSystemRole: { type: boolean }
+        editable: { type: boolean }
+        permissions: { type: array, items: { type: string } }
+        memberCount: { type: integer }
     Money:
       type: object
       required: [amount, currency]
@@ -742,6 +1038,32 @@ components:
               properties:
                 {
                   data: { $ref: '#/components/schemas/Branch' },
+                  meta: { $ref: '#/components/schemas/Meta' },
+                },
+            }
+    Invitation:
+      description: An invitation.
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties:
+                {
+                  data: { $ref: '#/components/schemas/Invitation' },
+                  meta: { $ref: '#/components/schemas/Meta' },
+                },
+            }
+    Role:
+      description: A role.
+      content:
+        application/json:
+          schema:
+            {
+              type: object,
+              properties:
+                {
+                  data: { $ref: '#/components/schemas/Role' },
                   meta: { $ref: '#/components/schemas/Meta' },
                 },
             }

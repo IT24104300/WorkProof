@@ -16,6 +16,8 @@ const PAGES = [
   '/app/settings/company',
   '/app/settings/branches',
   '/app/account',
+  '/app/team',
+  '/app/settings/roles',
   '/app/settings/users',
   '/staff',
   '/staff/capture',

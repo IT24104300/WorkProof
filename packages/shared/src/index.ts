@@ -10,3 +10,4 @@ export * from './uploads';
 export * from './schemas/common';
 export * from './schemas/auth';
 export * from './schemas/company';
+export * from './schemas/user';

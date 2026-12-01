@@ -55,3 +55,18 @@ export function linkTokenFor(to: string, path: string) {
   if (!match?.[1]) throw new Error(`no ${path} email for ${to}`);
   return match[1];
 }
+
+/** Confirms the owner's email through the emailed link (needed before inviting people). */
+export async function verifyEmailOf(email: string) {
+  const token = linkTokenFor(email, '/verify-email');
+  const res = await client().post('/api/v1/auth/verify-email', { token });
+  if (res.status !== 200) throw new Error(`verify failed: ${JSON.stringify(res.body)}`);
+}
+
+/** The newest invitation token emailed to `to`. */
+export function inviteTokenFor(to: string) {
+  const mail = [...sentEmails].reverse().find((m) => m.to === to && m.text.includes('/invite/'));
+  const match = mail?.text.match(/\/invite\/([A-Za-z0-9_-]+)/);
+  if (!match?.[1]) throw new Error(`no invitation email for ${to}`);
+  return match[1];
+}

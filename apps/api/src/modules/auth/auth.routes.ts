@@ -1,8 +1,6 @@
 import { Router } from 'express';
 import {
-  acceptInvitationSchema,
   forgotPasswordSchema,
-  invitationLookupSchema,
   loginSchema,
   mfaCodeSchema,
   registerSchema,
@@ -85,22 +83,4 @@ authRouter.post(
   requireVerifiedEmail,
   validate({ body: mfaCodeSchema }),
   c.mfaDisable,
-);
-
-/** /api/v1/invitations — accepting an invitation (invitations are created in F2). */
-export const invitationsRouter = Router();
-
-const publicLinkLimit = rateLimit({ name: 'invitation', ...limit(RATE_LIMITS.publicLink), store });
-
-invitationsRouter.post(
-  '/lookup',
-  publicLinkLimit,
-  validate({ body: invitationLookupSchema }),
-  c.lookupInvitation,
-);
-invitationsRouter.post(
-  '/accept',
-  publicLinkLimit,
-  validate({ body: acceptInvitationSchema }),
-  c.acceptInvitation,
 );

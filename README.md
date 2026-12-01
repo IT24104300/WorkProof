@@ -43,9 +43,15 @@ pnpm --filter @workproof/db migrate:deploy && pnpm db:seed
 pnpm --filter @workproof/api dev   # and pnpm --filter @workproof/web dev
 ```
 
-Limits: PGlite always runs as the database superuser, so **Row-Level Security is not
-enforced** and the RLS isolation tests fail there. Redis-backed features need Docker.
-Use it for building screens and API logic; GitHub CI checks isolation against real
+PGlite starts as the database superuser, which skips Row-Level Security. After
+migrating and seeding, switch it to the app's restricted role so RLS is enforced just
+like in production (PGlite shares one session, so this applies to every connection):
+
+```bash
+echo "SET ROLE workproof_app;" | pnpm --filter @workproof/db prisma db execute --stdin --url "$DATABASE_URL"
+```
+
+Redis-backed features still need Docker. GitHub CI also checks isolation against real
 Postgres on every push.
 
 ## Scripts

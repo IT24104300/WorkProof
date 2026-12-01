@@ -446,7 +446,14 @@ export async function acceptInvitation(input: AcceptInvitationInput, ctx: Ctx) {
     await tx.membership.upsert({
       where: { tenantId_userId: { tenantId: inv.tenantId, userId } },
       update: { status: 'ACTIVE', roleId: inv.roleId, branchId: inv.branchId },
-      create: { tenantId: inv.tenantId, userId, roleId: inv.roleId, branchId: inv.branchId },
+      create: {
+        tenantId: inv.tenantId,
+        userId,
+        roleId: inv.roleId,
+        branchId: inv.branchId,
+        jobTitle: inv.jobTitle,
+        employmentType: inv.employmentType,
+      },
     });
     await tx.$executeRaw`SELECT set_config('app.tenant_id', ${inv.tenantId}, true)`;
     await recordActivity(tx, {

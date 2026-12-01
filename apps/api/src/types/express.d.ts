@@ -11,6 +11,8 @@ export interface AuthContext {
   /** From the active membership, never from the client. */
   tenantId: string;
   membershipId: string;
+  /** The member's role key, e.g. "owner", "dispatcher" or a custom role key. */
+  roleKey: string;
   permissions: ReadonlySet<Permission>;
   /** Branches this member may work in. `null` = every branch in the tenant. */
   branchIds: readonly string[] | null;
