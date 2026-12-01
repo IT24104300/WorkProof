@@ -1,31 +1,36 @@
 import { expect, test } from '@playwright/test';
+import { SIGNED_OUT } from './helpers';
 
 /**
- * Phase 0 smoke tests: the shell, navigation rules (spec §5) and PWA basics.
- * They need no database, so they run before sign-in (F1) exists.
+ * Smoke tests: the shell, navigation rules (spec §5) and PWA basics. Signed-in
+ * tests run as the company owner registered in auth.setup.ts.
  */
 
-test('login page shows the sign-in form', async ({ page }) => {
-  await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByLabel('Email')).toBeVisible();
-  await expect(page.getByLabel('Password')).toBeVisible();
-});
+test.describe('signed out', () => {
+  test.use({ storageState: SIGNED_OUT });
 
-test('root redirects to sign in', async ({ page }) => {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/login$/);
-});
+  test('login page shows the sign-in form', async ({ page }) => {
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect(page.getByLabel('Password')).toBeVisible();
+  });
 
-test('unknown pages return 404', async ({ page }) => {
-  const response = await page.goto('/does-not-exist');
-  expect(response?.status()).toBe(404);
-});
+  test('root redirects to sign in', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/login$/);
+  });
 
-test('Tamil is used when chosen', async ({ page, context, baseURL }) => {
-  await context.addCookies([{ name: 'NEXT_LOCALE', value: 'ta', url: baseURL! }]);
-  await page.goto('/login');
-  await expect(page.getByRole('heading', { name: 'உள்நுழைக' })).toBeVisible();
+  test('unknown pages return 404', async ({ page }) => {
+    const response = await page.goto('/does-not-exist');
+    expect(response?.status()).toBe(404);
+  });
+
+  test('Tamil is used when chosen', async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: 'NEXT_LOCALE', value: 'ta', url: baseURL! }]);
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'உள்நுழைக' })).toBeVisible();
+  });
 });
 
 test.describe('desktop company console', () => {

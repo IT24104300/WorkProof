@@ -1,5 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
+import { VerifyEmailBanner } from '@/features/auth/components/VerifyEmailBanner';
+import { getMe } from '@/lib/session';
 import { getViewerAccess } from '@/lib/viewer';
 import { BottomNav } from './BottomNav';
 import { Logo } from './Logo';
@@ -16,6 +18,7 @@ export async function AppShell({ surface, children }: { surface: Surface; childr
   const t = await getTranslations('common');
   const { side, home } = SURFACES[surface];
   const access = await getViewerAccess(surface);
+  const me = await getMe();
 
   return (
     <div className="flex min-h-dvh">
@@ -37,6 +40,7 @@ export async function AppShell({ surface, children }: { surface: Surface; childr
 
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar surface={surface} access={access} />
+        {me && !me.user.emailVerified && <VerifyEmailBanner email={me.user.email} />}
         <main id="main" className="flex-1 px-4 py-6 pb-24 md:px-8 md:pb-8">
           {children}
         </main>

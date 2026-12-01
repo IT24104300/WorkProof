@@ -1,62 +1,118 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
+import { Alert } from '@/components/shared/Alert';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/field';
+import { api } from '@/lib/api-client';
+import { useApiForm } from '../use-api-form';
 
-/**
- * Phase 0: layout only. Submission is blocked so credentials never land in a URL.
- * F1: validate with `loginSchema` from @workproof/shared, POST to /api/v1/auth/login,
- * show field errors from the API error format, then redirect.
- */
+interface MeLike {
+  membership: { role: { key: string } } | null;
+}
+
+/** Where to go after sign-in: the page they asked for, else their home. */
+export function afterSignIn(me: MeLike, next: string | null) {
+  if (next && next.startsWith('/') && !next.startsWith('//')) return next;
+  return me.membership?.role.key === 'field_staff' ? '/staff' : '/app/overview';
+}
+
 export function LoginForm() {
   const t = useTranslations('auth.login');
+  const router = useRouter();
+  const next = useSearchParams().get('next');
+  const { busy, formError, fieldErrors, run } = useApiForm();
+  const [step, setStep] = useState<'password' | 'code'>('password');
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    void run(async () => {
+      if (step === 'password') {
+        const result = await api.post<MeLike | { mfaRequired: true }>('/auth/login', {
+          email: form.get('email'),
+          password: form.get('password'),
+        });
+        if ('mfaRequired' in result) {
+          setStep('code');
+          return;
+        }
+        router.replace(afterSignIn(result, next));
+        router.refresh();
+      } else {
+        const me = await api.post<MeLike>('/auth/mfa/verify', { code: form.get('code') });
+        router.replace(afterSignIn(me, next));
+        router.refresh();
+      }
+    });
   }
 
   return (
     <form className="mt-6 space-y-4" onSubmit={onSubmit} noValidate>
-      <div className="space-y-1.5">
-        <label htmlFor="email" className="text-sm font-medium">
-          {t('email')}
-        </label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-          className="h-touch w-full rounded-md border border-input bg-background px-3 text-base"
-        />
-      </div>
+      {formError && <Alert tone="error" title={formError} />}
 
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <label htmlFor="password" className="text-sm font-medium">
-            {t('password')}
-          </label>
-          <Link href="/forgot-password" className="text-sm text-primary hover:underline">
-            {t('forgot')}
-          </Link>
-        </div>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className="h-touch w-full rounded-md border border-input bg-background px-3 text-base"
-        />
-      </div>
+      {step === 'password' ? (
+        <>
+          <Field label={t('email')} error={fieldErrors.email}>
+            {(f) => (
+              <Input
+                id={f.id}
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                aria-invalid={f.invalid}
+                aria-describedby={f.describedBy}
+              />
+            )}
+          </Field>
+          <Field
+            label={t('password')}
+            error={fieldErrors.password}
+            labelAside={
+              <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+                {t('forgot')}
+              </Link>
+            }
+          >
+            {(f) => (
+              <Input
+                id={f.id}
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                aria-invalid={f.invalid}
+                aria-describedby={f.describedBy}
+              />
+            )}
+          </Field>
+        </>
+      ) : (
+        <Field label={t('code')} hint={t('codeHint')} error={fieldErrors.code}>
+          {(f) => (
+            <Input
+              id={f.id}
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              autoFocus
+              aria-invalid={f.invalid}
+              aria-describedby={f.describedBy}
+            />
+          )}
+        </Field>
+      )}
 
-      <button
-        type="submit"
-        className="h-touch w-full rounded-md bg-primary font-medium text-primary-foreground hover:bg-primary/90"
-      >
-        {t('submit')}
-      </button>
+      <Button type="submit" className="w-full" disabled={busy} aria-busy={busy}>
+        {step === 'password' ? t('submit') : t('verify')}
+      </Button>
     </form>
   );
 }

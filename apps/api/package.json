@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.0.0",
     "@prisma/client": "^6.0.0",
     "@workproof/db": "workspace:*",
     "@workproof/shared": "workspace:*",
@@ -18,6 +19,7 @@
     "express": "^5.0.1",
     "helmet": "^8.0.0",
     "ioredis": "^5.4.1",
+    "nodemailer": "^10.6.2",
     "pino": "^9.5.0",
     "pino-http": "^10.3.0",
     "zod": "^4.6.7"
@@ -27,6 +29,7 @@
     "@types/cors": "^2.8.17",
     "@types/express": "^5.0.0",
     "@types/node": "^22.9.0",
+    "@types/nodemailer": "^8.0.2",
     "@types/supertest": "^6.0.2",
     "@workproof/config": "workspace:*",
     "dotenv-cli": "^7.4.0",

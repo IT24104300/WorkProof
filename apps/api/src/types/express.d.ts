@@ -18,11 +18,28 @@ export interface AuthContext {
   customerId: string | null;
 }
 
+export interface SessionContext {
+  id: string;
+  userId: string;
+  activeTenantId: string | null;
+  mfaPending: boolean;
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    emailVerifiedAt: Date | null;
+    isPlatformAdmin: boolean;
+    mfaEnabledAt: Date | null;
+  };
+}
+
 declare global {
   namespace Express {
     interface Request {
       id: string;
       auth?: AuthContext;
+      /** The signed-in user's session, set by authenticate(). */
+      session?: SessionContext;
       valid?: { body?: unknown; query?: unknown; params?: unknown };
     }
   }

@@ -54,6 +54,11 @@ const nextConfig: NextConfig = {
   // Lint runs once from the repo root (`pnpm lint`), not again inside `next build`.
   eslint: { ignoreDuringBuilds: true },
   poweredByHeader: false,
+  // The browser talks to the API through this site (/api/v1/...), so the session
+  // cookie is first-party and the API's CSRF origin check sees this origin.
+  async rewrites() {
+    return [{ source: '/api/v1/:path*', destination: `${apiOrigin}/api/v1/:path*` }];
+  },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
