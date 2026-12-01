@@ -1,6 +1,11 @@
-import { prisma, type Prisma } from '@workproof/db';
+import { prisma, withTenant, type Prisma } from '@workproof/db';
 
-/** Members are rows in `memberships` (one per user per company). Not under RLS: always filter by tenant here. */
+/**
+ * Members are rows in `memberships` (one per user per company). Memberships are not
+ * under RLS, so every query filters by tenant here. Member reads run inside
+ * withTenant() because they include the branch, and branches ARE under RLS: without
+ * the tenant context the database (correctly) hides the branch.
+ */
 
 export const memberInclude = {
   user: true,
@@ -33,20 +38,24 @@ export function listMembers(
         }
       : {}),
   };
-  return prisma.membership.findMany({
-    where,
-    include: memberInclude,
-    orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }],
-    take: opts.take,
-    ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
-  });
+  return withTenant(tenantId, (tx) =>
+    tx.membership.findMany({
+      where,
+      include: memberInclude,
+      orderBy: [{ user: { name: 'asc' } }, { id: 'asc' }],
+      take: opts.take,
+      ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+    }),
+  );
 }
 
 export function findMember(tenantId: string, userId: string) {
-  return prisma.membership.findUnique({
-    where: { tenantId_userId: { tenantId, userId } },
-    include: memberInclude,
-  });
+  return withTenant(tenantId, (tx) =>
+    tx.membership.findUnique({
+      where: { tenantId_userId: { tenantId, userId } },
+      include: memberInclude,
+    }),
+  );
 }
 export type MemberRow = NonNullable<Prisma.PromiseReturnType<typeof findMember>>;
 
