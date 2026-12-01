@@ -1,8 +1,7 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useTransition } from 'react';
+import { useState } from 'react';
 import { useHydrated } from '@/components/ui/form';
 
 const OPTIONS = [
@@ -13,9 +12,8 @@ const OPTIONS = [
 /** Stores the choice in the NEXT_LOCALE cookie read by src/i18n/request.ts. */
 export function LanguageSwitcher() {
   const locale = useLocale();
-  const router = useRouter();
   const t = useTranslations('common');
-  const [pending, startTransition] = useTransition();
+  const [switching, setSwitching] = useState(false);
   // A choice made before the page is ready would be lost, so wait until it is.
   const hydrated = useHydrated();
 
@@ -24,10 +22,13 @@ export function LanguageSwitcher() {
       <span className="sr-only">{t('language')}</span>
       <select
         value={locale}
-        disabled={pending || !hydrated}
+        disabled={switching || !hydrated}
         onChange={(e) => {
           document.cookie = `NEXT_LOCALE=${e.target.value}; path=/; max-age=31536000; samesite=lax`;
-          startTransition(() => router.refresh());
+          // Reload the whole page so every word, date and number is redrawn in the
+          // new language (a partial redraw could arrive late on a busy server).
+          setSwitching(true);
+          window.location.reload();
         }}
         className="h-9 rounded-md border bg-background px-2 text-sm"
       >

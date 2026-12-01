@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Form } from '@/components/ui/form';
 import { Field, Input, Select } from '@/components/ui/field';
 import { api } from '@/lib/api-client';
+import { useConfirmedList } from '@/lib/use-confirmed-list';
 import { useApiForm } from '@/features/auth/use-api-form';
 import type { Branch } from '../types';
 
@@ -23,18 +24,19 @@ export function BranchesManager({
 }) {
   const t = useTranslations('settingsBranches');
   const [editing, setEditing] = useState<string | null>(null);
+  const list = useConfirmedList(branches);
 
   return (
     <div className="max-w-2xl space-y-6">
-      {canManage && <AddBranchForm />}
-      {branches.length === 0 ? (
+      {canManage && <AddBranchForm onSaved={list.upsert} />}
+      {list.items.length === 0 ? (
         <EmptyState icon={Building2} title={t('emptyTitle')} body={t('emptyBody')} />
       ) : (
         <ul className="divide-y rounded-lg border">
-          {branches.map((b) =>
+          {list.items.map((b) =>
             editing === b.id ? (
               <li key={b.id} className="p-4">
-                <EditBranchForm branch={b} onDone={() => setEditing(null)} />
+                <EditBranchForm branch={b} onSaved={list.upsert} onDone={() => setEditing(null)} />
               </li>
             ) : (
               <li key={b.id} className="flex items-start gap-3 p-4">
@@ -62,7 +64,7 @@ export function BranchesManager({
   );
 }
 
-function AddBranchForm() {
+function AddBranchForm({ onSaved }: { onSaved: (b: Branch) => void }) {
   const t = useTranslations('settingsBranches');
   const router = useRouter();
   const { busy, formError, fieldErrors, run } = useApiForm();
@@ -72,10 +74,11 @@ function AddBranchForm() {
     const form = e.currentTarget;
     const f = new FormData(form);
     void run(async () => {
-      await api.post('/branches', {
+      const created = await api.post<Branch>('/branches', {
         name: f.get('name'),
         address: (f.get('address') as string) || undefined,
       });
+      onSaved(created);
       form.reset();
       router.refresh();
     });
@@ -115,7 +118,15 @@ function AddBranchForm() {
   );
 }
 
-function EditBranchForm({ branch, onDone }: { branch: Branch; onDone: () => void }) {
+function EditBranchForm({
+  branch,
+  onSaved,
+  onDone,
+}: {
+  branch: Branch;
+  onSaved: (b: Branch) => void;
+  onDone: () => void;
+}) {
   const t = useTranslations('settingsBranches');
   const router = useRouter();
   const { busy, formError, fieldErrors, run } = useApiForm();
@@ -124,11 +135,12 @@ function EditBranchForm({ branch, onDone }: { branch: Branch; onDone: () => void
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     void run(async () => {
-      await api.patch(`/branches/${branch.id}`, {
+      const updated = await api.patch<Branch>(`/branches/${branch.id}`, {
         name: f.get('name'),
         address: (f.get('address') as string) || null,
         status: f.get('status'),
       });
+      onSaved(updated);
       onDone();
       router.refresh();
     });

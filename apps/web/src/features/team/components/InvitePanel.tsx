@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Form } from '@/components/ui/form';
 import { api } from '@/lib/api-client';
+import { useConfirmedList } from '@/lib/use-confirmed-list';
 import { useApiForm } from '@/features/auth/use-api-form';
 import type { Branch } from '@/features/company/types';
 import type { Invitation, Role } from '../types';
@@ -37,13 +38,9 @@ export function InvitePanel({
   const { busy, formError, fieldErrors, run } = useApiForm();
   const [sentTo, setSentTo] = useState<string | null>(null);
   // Cancelled invitations disappear at once, without waiting for the page to refresh.
-  // The list updates as soon as the server confirms, without waiting for the page refresh.
-  const [cancelled, setCancelled] = useState<string[]>([]);
-  const [added, setAdded] = useState<Invitation[]>([]);
-  const open = [
-    ...added.filter((a) => !invitations.some((i) => i.id === a.id)),
-    ...invitations,
-  ].filter((i) => !cancelled.includes(i.id));
+  // Shows confirmed invites and cancellations at once, whatever order page redraws arrive in.
+  const list = useConfirmedList(invitations);
+  const open = list.items;
 
   // Owners are invited only by owners; the API enforces it, the list just hides it.
   const offered = roles.filter((r) => r.key !== 'owner');
@@ -63,7 +60,7 @@ export function InvitePanel({
         employmentType: (f.get('employmentType') as string) || undefined,
       });
       setSentTo(email);
-      setAdded((a) => [created, ...a.filter((x) => x.email !== created.email)]);
+      list.upsert(created);
       form.reset();
       router.refresh();
     });
@@ -71,8 +68,13 @@ export function InvitePanel({
 
   function act(id: string, action: 'resend' | 'revoke') {
     void run(async () => {
-      await api.post(`/invitations/${id}/${action}`);
-      if (action === 'revoke') setCancelled((c) => [...c, id]);
+      if (action === 'revoke') {
+        await api.post(`/invitations/${id}/revoke`);
+        list.remove(id);
+      } else {
+        // Resend answers with the invitation's new expiry date.
+        list.upsert(await api.post<Invitation>(`/invitations/${id}/resend`));
+      }
       router.refresh();
     });
   }
