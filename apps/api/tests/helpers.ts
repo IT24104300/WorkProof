@@ -70,3 +70,44 @@ export function inviteTokenFor(to: string) {
   if (!match?.[1]) throw new Error(`no invitation email for ${to}`);
   return match[1];
 }
+
+type Owner = Awaited<ReturnType<typeof registeredOwner>>;
+
+/** The id of a role (built-in or custom) as the owner's company sees it. */
+export async function roleIdFor(owner: Owner, key: string) {
+  const roles = (await owner.get('/api/v1/roles')).body.data as { id: string; key: string }[];
+  const role = roles.find((r) => r.key === key);
+  if (!role) throw new Error(`no role ${key}`);
+  return role.id;
+}
+
+/** A registered owner whose email is confirmed (needed for invites and exports). */
+export async function verifiedOwner() {
+  const owner = await registeredOwner();
+  await verifyEmailOf(owner.input.email);
+  return owner;
+}
+
+/** Invites someone with a role and has them accept; returns their signed-in client. */
+export async function addMember(
+  owner: Owner,
+  roleKey: string,
+  extra: Record<string, unknown> = {},
+) {
+  const email = uniqueEmail(roleKey);
+  const res = await owner.post('/api/v1/users', {
+    email,
+    roleId: await roleIdFor(owner, roleKey),
+    ...extra,
+  });
+  if (res.status !== 201) throw new Error(`invite failed: ${JSON.stringify(res.body)}`);
+  const member = client();
+  const accepted = await member.post('/api/v1/invitations/accept', {
+    token: inviteTokenFor(email),
+    name: `Member ${roleKey}`,
+    password: 'galle fort lighthouse',
+    acceptTerms: true,
+  });
+  if (accepted.status !== 200) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
+  return { ...member, email, userId: accepted.body.data.user.id as string };
+}

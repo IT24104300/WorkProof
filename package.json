@@ -10,7 +10,7 @@
     "build": "turbo build",
     "typecheck": "turbo typecheck && tsc -p e2e",
     "test": "turbo test",
-    "lint": "eslint .",
+    "lint": "eslint . && node apps/web/scripts/check-translation-keys.mjs",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
