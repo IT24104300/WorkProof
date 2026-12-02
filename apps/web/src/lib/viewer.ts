@@ -19,3 +19,17 @@ export async function getViewerAccess(surface: Surface): Promise<AccessContext> 
       : (me.membership?.permissions ?? []);
   return { permissions, modules: [...MODULE_KEYS] };
 }
+
+/**
+ * Whether the viewer may open Settings → Activity log: audit.read and access to
+ * every branch (the API refuses branch-limited members, since the log spans branches).
+ */
+export function canOpenFullLog(me: {
+  membership: { branchId: string | null; permissions: string[] } | null;
+}) {
+  return (
+    !!me.membership &&
+    me.membership.branchId === null &&
+    me.membership.permissions.includes('audit.read')
+  );
+}

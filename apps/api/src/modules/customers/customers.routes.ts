@@ -8,6 +8,7 @@ import {
   customerListQuery,
   updateContactSchema,
   updateCustomerSchema,
+  timelineQuery,
   updateSiteSchema,
 } from '@workproof/shared';
 import { authenticate, requireVerifiedEmail } from '../../common/middleware/authenticate';
@@ -49,6 +50,14 @@ customersRouter.patch(
   write,
   validate({ params: id, body: updateCustomerSchema }),
   c.update,
+);
+
+// The record's audit timeline (spec F4): anyone who can open the customer sees its history.
+customersRouter.get(
+  '/:id/activity',
+  read,
+  validate({ params: id, query: timelineQuery }),
+  c.activity,
 );
 
 customersRouter.get('/:id/sites', read, validate({ params: id }), c.listSites);

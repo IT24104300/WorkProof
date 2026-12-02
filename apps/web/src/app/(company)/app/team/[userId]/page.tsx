@@ -2,11 +2,13 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { RecordDetail } from '@/components/shared/RecordDetail';
+import type { ActivityEvent } from '@/features/activity/types';
 import type { Branch } from '@/features/company/types';
 import { MemberEditor } from '@/features/team/components/MemberEditor';
 import { MemberStatusBadge } from '@/features/team/components/MemberStatusBadge';
 import { RoleName } from '@/features/team/components/RoleName';
 import type { Member, Role } from '@/features/team/types';
+import { canOpenFullLog } from '@/lib/viewer';
 import { requireSession } from '@/lib/require-session';
 import { serverGet } from '@/lib/server-api';
 
@@ -19,7 +21,10 @@ export default async function TeamMemberPage({ params }: { params: Promise<{ use
   const { userId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(userId)) notFound();
 
-  const member = await serverGet<Member>(`/users/${userId}`);
+  const [member, events] = await Promise.all([
+    serverGet<Member>(`/users/${userId}`),
+    serverGet<ActivityEvent[]>(`/users/${userId}/activity?limit=15`),
+  ]);
   if (!member) notFound();
 
   const perms = me.membership?.permissions ?? [];
@@ -40,6 +45,12 @@ export default async function TeamMemberPage({ params }: { params: Promise<{ use
       status={<MemberStatusBadge status={member.status} />}
       owner={<RoleName role={member.role} />}
       nextAction={member.branch?.name ?? t('allBranches')}
+      events={events ?? []}
+      fullLogHref={
+        canOpenFullLog(me)
+          ? `/app/settings/activity?entityType=user&entityId=${member.id}`
+          : undefined
+      }
     >
       <div className="space-y-4">
         <dl className="grid gap-3 rounded-lg border p-4 text-sm sm:grid-cols-2">

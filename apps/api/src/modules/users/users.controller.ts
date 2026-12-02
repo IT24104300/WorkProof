@@ -1,5 +1,5 @@
 import type { Request, Response } from 'express';
-import type { InviteUserInput, UpdateUserInput } from '@workproof/shared';
+import type { InviteUserInput, TimelineQuery, UpdateUserInput } from '@workproof/shared';
 import { paginated } from '../../common/http/pagination';
 import { created, ok } from '../../common/http/response';
 import * as service from './users.service';
@@ -36,4 +36,9 @@ export async function resendInvitation(req: Request, res: Response) {
 export async function revokeInvitation(req: Request, res: Response) {
   await service.revokeInvitation(req.auth!, idOf(req), String(req.id));
   return ok(req, res, { revoked: true });
+}
+
+export async function activity(req: Request, res: Response) {
+  const q = req.valid!.query as TimelineQuery;
+  return paginated(req, res, await service.activity(req.auth!, idOf(req), q));
 }

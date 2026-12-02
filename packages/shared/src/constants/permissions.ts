@@ -51,6 +51,7 @@ export const PERMISSIONS = {
   'report.export': 'Export reports',
   // Audit
   'audit.read': 'View the activity log',
+  'audit.correct': 'Add correction notes to the activity log',
   // Platform (super admin only, never granted to tenant roles)
   'tenant.suspend': 'Suspend tenants',
   'plan.manage': 'Manage plans',

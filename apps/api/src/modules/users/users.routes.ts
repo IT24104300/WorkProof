@@ -4,6 +4,7 @@ import {
   acceptInvitationSchema,
   invitationLookupSchema,
   inviteUserSchema,
+  timelineQuery,
   updateUserSchema,
   userListQuery,
 } from '@workproof/shared';
@@ -42,6 +43,12 @@ usersRouter.post(
   c.invite,
 );
 usersRouter.get('/:id', requirePermission('user.read'), validate({ params: idParams }), c.get);
+usersRouter.get(
+  '/:id/activity',
+  requirePermission('user.read'),
+  validate({ params: idParams, query: timelineQuery }),
+  c.activity,
+);
 usersRouter.patch(
   '/:id',
   requirePermission('user.update'),

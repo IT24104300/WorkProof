@@ -5,6 +5,7 @@ import type {
   CreateSiteInput,
   UpdateContactInput,
   UpdateCustomerInput,
+  TimelineQuery,
   UpdateSiteInput,
 } from '@workproof/shared';
 import { paginated } from '../../common/http/pagination';
@@ -35,6 +36,11 @@ export async function update(req: Request, res: Response) {
     res,
     await service.update(ctx(req), params(req).id, body<UpdateCustomerInput>(req)),
   );
+}
+
+export async function activity(req: Request, res: Response) {
+  const q = req.valid!.query as TimelineQuery;
+  return paginated(req, res, await service.activity(req.auth!, params(req).id, q));
 }
 
 export async function listSites(req: Request, res: Response) {

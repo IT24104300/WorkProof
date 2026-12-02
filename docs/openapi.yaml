@@ -36,6 +36,8 @@ tags:
     description: Built-in and custom roles and the permission catalogue (F2).
   - name: Customers
     description: Customer records, sites, contacts, notes, export and anonymisation (F3).
+  - name: Activity
+    description: Audit log and each record's activity timeline (F4). Append-only; mistakes get correction records.
   - name: Branches
     description: Company branches (F1).
 
@@ -1131,6 +1133,172 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /activity:
+    get:
+      tags: [Activity]
+      operationId: listActivity
+      summary: The company-wide audit log, newest first (audit.read)
+      description: >-
+        Only for members who work across all branches; branch-limited members see
+        each record's own timeline instead. Before/after values are redacted when
+        recorded, and personal data is recorded by field name only.
+      parameters:
+        - {
+            name: entityType,
+            in: query,
+            description: 'Kind of record, e.g. customer, user, role, branch, tenant.',
+            schema: { type: string, pattern: '^[a-z_]{1,40}$' },
+          }
+        - {
+            name: entityId,
+            in: query,
+            description: Needs entityType.,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: actorId,
+            in: query,
+            description: Who made the change.,
+            schema: { type: string, format: uuid },
+          }
+        - {
+            name: action,
+            in: query,
+            description: 'Exact actions (role.created) or groups (role), up to five, comma-separated.',
+            schema: { type: string },
+          }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Cursor'
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 50 },
+          }
+      responses:
+        '200':
+          description: A page of activity records.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /activity/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Activity]
+      operationId: getActivity
+      summary: One activity record with its corrections (audit.read)
+      responses:
+        '200':
+          description: The record.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/ActivityEvent' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /activity/{id}/corrections:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Activity]
+      operationId: addActivityCorrection
+      summary: Record a correction against an entry (audit.correct, confirmed email)
+      description: >-
+        History is never edited (spec §8). This adds a new record on the same
+        timeline that points at the entry and says what was wrong; both stay visible.
+        A correction cannot itself be corrected: add another to the original entry.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [reason],
+                properties: { reason: { type: string, minLength: 5, maxLength: 1000 } },
+              }
+      responses:
+        '201':
+          description: The corrected entry, now listing the correction.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/ActivityEvent' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customers/{id}/activity:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Activity, Customers]
+      operationId: getCustomerActivity
+      summary: The customer's activity timeline (customer.read)
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: The customer's history, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /users/{id}/activity:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Activity, Users]
+      operationId: getUserActivity
+      summary: A team member's activity timeline (user.read, within the caller's branches)
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - {
+            name: limit,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+          }
+      responses:
+        '200':
+          description: The member's history, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1439,6 +1607,42 @@ components:
         body: { type: string }
         authorName: { type: [string, 'null'] }
         createdAt: { type: string, format: date-time }
+    ActivityActor:
+      type: [object, 'null']
+      description: null when the system did it.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: [string, 'null'] }
+    ActivityEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        action:
+          {
+            type: string,
+            description: 'resource.verb in the past tense, e.g. role.permissions_changed.',
+          }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid }
+        occurredAt: { type: string, format: date-time, description: Server time. }
+        actor: { $ref: '#/components/schemas/ActivityActor' }
+        source: { type: string, enum: [user, system, platform, integration] }
+        reason: { type: [string, 'null'] }
+        requestId: { type: [string, 'null'] }
+        before: { description: Redacted values before the change, or null. }
+        after: { description: Redacted values after the change, or null. }
+        metadata: { description: 'Extra facts, e.g. { rows: 120 } for an export.' }
+        correctsEventId:
+          { type: [string, 'null'], format: uuid, description: Set on a correction record. }
+        corrections:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              reason: { type: [string, 'null'] }
+              occurredAt: { type: string, format: date-time }
+              actor: { $ref: '#/components/schemas/ActivityActor' }
     Money:
       type: object
       required: [amount, currency]

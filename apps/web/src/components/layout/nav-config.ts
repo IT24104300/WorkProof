@@ -222,6 +222,7 @@ export const SETTINGS_NAV: NavItem[] = [
   { href: '/app/settings/branches', labelKey: 'branches', permission: 'branch.manage' },
   { href: '/app/settings/users', labelKey: 'users', permission: 'user.read' },
   { href: '/app/settings/roles', labelKey: 'roles', permission: 'role.read' },
+  { href: '/app/settings/activity', labelKey: 'activity', permission: 'audit.read' },
   { href: '/app/settings/job-types', labelKey: 'jobTypes', permission: 'checklist.manage' },
   { href: '/app/settings/checklists', labelKey: 'checklists', permission: 'checklist.manage' },
   { href: '/app/settings/notifications', labelKey: 'notifications', permission: 'company.update' },
