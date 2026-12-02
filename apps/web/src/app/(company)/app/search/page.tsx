@@ -1,7 +1,10 @@
 import { Search } from 'lucide-react';
+import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
 import { canAccess, type AccessRule } from '@workproof/shared';
 import { PageHeader } from '@/components/layout/PageHeader';
+import type { CustomerSummary } from '@/features/customers/types';
+import { serverGet } from '@/lib/server-api';
 import { getViewerAccess } from '@/lib/viewer';
 
 /** Search scopes (spec §5). Each is shown only if the viewer may read that record type. */
@@ -22,6 +25,20 @@ export default async function SearchPage({
   const q = (Array.isArray(raw) ? raw[0] : raw)?.trim().slice(0, 100) ?? '';
   const access = await getViewerAccess('company');
   const scopes = SCOPES.filter((s) => canAccess(s.rule, access));
+
+  // Results per scope. Customers search live (F3); jobs (F5) and invoices (F12) follow.
+  const results: Partial<
+    Record<(typeof SCOPES)[number]['key'], { href: string; label: string; hint?: string }[]>
+  > = {};
+  if (q && scopes.some((s) => s.key === 'customers')) {
+    const found =
+      (await serverGet<CustomerSummary[]>(`/customers?q=${encodeURIComponent(q)}&limit=10`)) ?? [];
+    results.customers = found.map((c) => ({
+      href: `/app/customers/${c.id}`,
+      label: c.name,
+      hint: c.primaryContact ?? c.email ?? undefined,
+    }));
+  }
 
   return (
     <div className="max-w-3xl">
@@ -52,7 +69,6 @@ export default async function SearchPage({
         <p className="text-sm text-muted-foreground">{t('empty')}</p>
       ) : (
         <div className="space-y-4">
-          {/* TODO(F3/F5/F12): call GET /api/v1/search?q= and render tenant-scoped results. */}
           {scopes.map((s) => (
             <section
               key={s.key}
@@ -62,7 +78,20 @@ export default async function SearchPage({
               <h2 id={`search-${s.key}`} className="text-sm font-semibold">
                 {tn(s.key)}
               </h2>
-              <p className="mt-2 text-sm text-muted-foreground">{t('noResults', { q })}</p>
+              {results[s.key]?.length ? (
+                <ul className="mt-2 divide-y">
+                  {results[s.key]!.map((r) => (
+                    <li key={r.href}>
+                      <Link href={r.href} className="block py-2 text-sm hover:underline">
+                        <span className="font-medium">{r.label}</span>
+                        {r.hint && <span className="text-muted-foreground"> · {r.hint}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-muted-foreground">{t('noResults', { q })}</p>
+              )}
             </section>
           ))}
         </div>

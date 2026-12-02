@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authRouter } from './modules/auth/auth.routes';
 import { branchesRouter } from './modules/branches/branches.routes';
+import { customersRouter } from './modules/customers/customers.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { permissionsRouter, rolesRouter } from './modules/roles/roles.routes';
 import { companyRouter } from './modules/tenants/tenants.routes';
@@ -20,6 +21,7 @@ export const MOUNTED: Readonly<Record<string, Router>> = {
   '/users': usersRouter,
   '/roles': rolesRouter,
   '/permissions': permissionsRouter,
+  '/customers': customersRouter,
 };
 
 export const apiRouter = Router();

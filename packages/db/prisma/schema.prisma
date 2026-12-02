@@ -282,21 +282,33 @@ enum CustomerType {
   BUSINESS
 }
 
+enum ContactChannel {
+  EMAIL
+  PHONE
+  SMS
+  WHATSAPP
+}
+
 model Customer {
-  id             String       @id @default(uuid()) @db.Uuid
-  tenantId       String       @map("tenant_id") @db.Uuid
-  customerType   CustomerType @default(BUSINESS) @map("customer_type")
-  name           String
-  email          String?
-  phone          String?
-  billingAddress String?      @map("billing_address")
-  status         RecordStatus @default(ACTIVE)
-  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String          @id @default(uuid()) @db.Uuid
+  tenantId         String          @map("tenant_id") @db.Uuid
+  customerType     CustomerType    @default(BUSINESS) @map("customer_type")
+  name             String
+  email            String?
+  phone            String?
+  billingAddress   String?         @map("billing_address")
+  /// How the customer prefers to be contacted (spec §6.3).
+  preferredChannel ContactChannel? @map("preferred_channel")
+  status           RecordStatus    @default(ACTIVE)
+  /// Set when personal details were removed on request; the record and its history stay.
+  anonymizedAt     DateTime?       @map("anonymized_at") @db.Timestamptz(6)
+  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sites    CustomerSite[]
   contacts CustomerContact[]
+  notes    CustomerNote[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, name])
@@ -304,16 +316,18 @@ model Customer {
 }
 
 model CustomerSite {
-  id         String       @id @default(uuid()) @db.Uuid
-  tenantId   String       @map("tenant_id") @db.Uuid
-  customerId String       @map("customer_id") @db.Uuid
-  label      String
-  address    String
-  latitude   Decimal?     @db.Decimal(9, 6)
-  longitude  Decimal?     @db.Decimal(9, 6)
-  status     RecordStatus @default(ACTIVE)
-  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  customerId  String       @map("customer_id") @db.Uuid
+  label       String
+  address     String
+  latitude    Decimal?     @db.Decimal(9, 6)
+  longitude   Decimal?     @db.Decimal(9, 6)
+  /// Gate codes, parking, who to ask on arrival: shown to staff going to the site.
+  accessNotes String?      @map("access_notes")
+  status      RecordStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
@@ -328,6 +342,7 @@ model CustomerContact {
   name       String
   email      String?
   phone      String?
+  jobTitle   String?  @map("job_title")
   isPrimary  Boolean  @default(false) @map("is_primary")
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -336,6 +351,22 @@ model CustomerContact {
 
   @@index([tenantId, customerId])
   @@map("customer_contacts")
+}
+
+/// Notes about a customer. Never edited (no UPDATE privilege), so what was written
+/// stays as written; deleted only when the customer is anonymised on request.
+model CustomerNote {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  customerId String   @map("customer_id") @db.Uuid
+  authorId   String?  @map("author_id") @db.Uuid
+  body       String
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+  @@map("customer_notes")
 }
 
 // ---------------------------------------------------------------------------

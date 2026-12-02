@@ -34,6 +34,8 @@ tags:
     description: Team members, invitations and user states (F2).
   - name: Roles
     description: Built-in and custom roles and the permission catalogue (F2).
+  - name: Customers
+    description: Customer records, sites, contacts, notes, export and anonymisation (F3).
   - name: Branches
     description: Company branches (F1).
 
@@ -717,6 +719,418 @@ paths:
                         description: { type: string }
                   meta: { $ref: '#/components/schemas/Meta' }
 
+  /customers:
+    get:
+      tags: [Customers]
+      operationId: listCustomers
+      summary: List customers (customer.read)
+      parameters:
+        - {
+            name: q,
+            in: query,
+            description: Search name,
+            email,
+            phone or contact name.,
+            schema: { type: string, maxLength: 100 },
+          }
+        - { name: status, in: query, schema: { type: string, enum: [ACTIVE, INACTIVE] } }
+        - { name: type, in: query, schema: { type: string, enum: [INDIVIDUAL, BUSINESS] } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of customers.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/CustomerSummary' } }
+                  meta: { $ref: '#/components/schemas/CursorMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Customers]
+      operationId: createCustomer
+      summary: Create a customer, individual or organisation (customer.create)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CustomerInput' } } }
+      responses:
+        '201':
+          description: The new customer.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Customer' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /customers/export:
+    get:
+      tags: [Customers]
+      operationId: exportCustomers
+      summary: Download all customers as CSV (customer.export)
+      description: Needs a confirmed email address. Cells that spreadsheet apps would run as formulas are neutralised. The export is recorded in the activity log.
+      responses:
+        '200':
+          description: UTF-8 CSV with a byte-order mark.
+          content: { text/csv: { schema: { type: string } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /customers/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Customers]
+      operationId: getCustomer
+      summary: One customer with sites and contacts (customer.read)
+      responses:
+        '200':
+          description: The customer.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Customer' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Customers]
+      operationId: updateCustomer
+      summary: Update or archive a customer (customer.update)
+      description: Anonymised customers cannot be changed (409). The activity log names changed personal fields without copying their values.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CustomerInput'
+                - type: object
+                  properties: { status: { type: string, enum: [ACTIVE, INACTIVE] } }
+      responses:
+        '200':
+          description: The updated customer.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Customer' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /customers/{id}/sites:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Customers]
+      operationId: listCustomerSites
+      summary: Service sites (customer.read)
+      responses:
+        '200':
+          description: The sites.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/CustomerSite' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Customers]
+      operationId: createCustomerSite
+      summary: Add a service site (customer.update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, address]
+              properties:
+                label: { type: string, maxLength: 120 }
+                address: { type: string, maxLength: 500 }
+                latitude: { type: [number, 'null'], minimum: -90, maximum: 90 }
+                longitude:
+                  {
+                    type: [number, 'null'],
+                    minimum: -180,
+                    maximum: 180,
+                    description: Give both coordinates or neither.,
+                  }
+                accessNotes: { type: [string, 'null'], maxLength: 1000 }
+      responses:
+        '201':
+          description: The new site.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/CustomerSite' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/sites/{siteId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: siteId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Customers]
+      operationId: updateCustomerSite
+      summary: Update or close a site (customer.update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                label: { type: string }
+                address: { type: string }
+                latitude: { type: [number, 'null'] }
+                longitude: { type: [number, 'null'] }
+                accessNotes: { type: [string, 'null'] }
+                status: { type: string, enum: [ACTIVE, INACTIVE] }
+      responses:
+        '200':
+          description: The updated site.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/CustomerSite' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/contacts:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Customers]
+      operationId: listCustomerContacts
+      summary: Contact people (customer.read)
+      responses:
+        '200':
+          description: The contacts, primary first.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data:
+                        { type: array, items: { $ref: '#/components/schemas/CustomerContact' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Customers]
+      operationId: createCustomerContact
+      summary: Add a contact (customer.update)
+      description: The first contact becomes primary; making another primary unsets the previous one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+                email: { type: [string, 'null'], format: email }
+                phone: { type: [string, 'null'] }
+                jobTitle: { type: [string, 'null'] }
+                isPrimary: { type: boolean }
+      responses:
+        '201':
+          description: The new contact.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/CustomerContact' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/contacts/{contactId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: contactId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Customers]
+      operationId: updateCustomerContact
+      summary: Update a contact (customer.update)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string }
+                email: { type: [string, 'null'] }
+                phone: { type: [string, 'null'] }
+                jobTitle: { type: [string, 'null'] }
+                isPrimary: { type: boolean }
+      responses:
+        '200':
+          description: The updated contact.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/CustomerContact' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/notes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Customers]
+      operationId: listCustomerNotes
+      summary: Notes, newest first (customer.read)
+      responses:
+        '200':
+          description: The notes.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/CustomerNote' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Customers]
+      operationId: createCustomerNote
+      summary: Add a note (customer.update)
+      description: Notes cannot be edited afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [body],
+                properties: { body: { type: string, maxLength: 4000 } },
+              }
+      responses:
+        '201':
+          description: The new note.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/CustomerNote' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/export:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Customers]
+      operationId: exportCustomer
+      summary: Everything held about one customer, for a data access request (customer.export)
+      description: Needs a confirmed email address. Recorded in the activity log.
+      responses:
+        '200':
+          description: Profile, sites, contacts and notes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      exportedAt: { type: string, format: date-time }
+                      customer: { type: object }
+                      sites: { type: array, items: { $ref: '#/components/schemas/CustomerSite' } }
+                      contacts:
+                        { type: array, items: { $ref: '#/components/schemas/CustomerContact' } }
+                      notes: { type: array, items: { $ref: '#/components/schemas/CustomerNote' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /customers/{id}/anonymize:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Customers]
+      operationId: anonymizeCustomer
+      summary: Remove the customer's personal details for good (customer.update)
+      description: Needs a confirmed email address. Name, email, phone, billing address, contact details, site addresses and notes are removed; the record stays so job and invoice history remains intact. Cannot be undone. Will be blocked while legal retention applies (invoices, F12).
+      responses:
+        '200':
+          description: The anonymised customer.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Customer' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -958,6 +1372,73 @@ components:
         editable: { type: boolean }
         permissions: { type: array, items: { type: string } }
         memberCount: { type: integer }
+    CustomerInput:
+      type: object
+      required: [customerType, name]
+      properties:
+        customerType: { type: string, enum: [INDIVIDUAL, BUSINESS] }
+        name: { type: string, maxLength: 160 }
+        email: { type: [string, 'null'], format: email }
+        phone: { type: [string, 'null'] }
+        billingAddress: { type: [string, 'null'], maxLength: 500 }
+        preferredChannel: { type: [string, 'null'], enum: [EMAIL, PHONE, SMS, WHATSAPP, null] }
+    CustomerSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerType: { type: string, enum: [INDIVIDUAL, BUSINESS] }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        preferredChannel: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        anonymized: { type: boolean }
+        siteCount: { type: integer }
+        primaryContact: { type: [string, 'null'] }
+    Customer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customerType: { type: string, enum: [INDIVIDUAL, BUSINESS] }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        billingAddress: { type: [string, 'null'] }
+        preferredChannel: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+        anonymized: { type: boolean }
+        anonymizedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        sites: { type: array, items: { $ref: '#/components/schemas/CustomerSite' } }
+        contacts: { type: array, items: { $ref: '#/components/schemas/CustomerContact' } }
+        noteCount: { type: integer }
+    CustomerSite:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        address: { type: string }
+        latitude: { type: [string, 'null'], description: Decimal string. }
+        longitude: { type: [string, 'null'], description: Decimal string. }
+        accessNotes: { type: [string, 'null'] }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+    CustomerContact:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        phone: { type: [string, 'null'] }
+        jobTitle: { type: [string, 'null'] }
+        isPrimary: { type: boolean }
+    CustomerNote:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        authorName: { type: [string, 'null'] }
+        createdAt: { type: string, format: date-time }
     Money:
       type: object
       required: [amount, currency]

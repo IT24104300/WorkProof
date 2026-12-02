@@ -1,7 +1,16 @@
 import { prisma } from '@workproof/db';
 import { afterAll, describe, expect, it } from 'vitest';
 import { assertKeepsAnOwner } from '../../src/modules/users/users.policy';
-import { client, inviteTokenFor, registeredOwner, uniqueEmail, verifyEmailOf } from '../helpers';
+import {
+  addMember,
+  client,
+  inviteTokenFor,
+  registeredOwner,
+  roleIdFor as roleId,
+  uniqueEmail,
+  verifiedOwner,
+  verifyEmailOf,
+} from '../helpers';
 
 /**
  * F2 users, roles and team management over HTTP against Postgres (DB_TESTS=1).
@@ -9,44 +18,6 @@ import { client, inviteTokenFor, registeredOwner, uniqueEmail, verifyEmailOf } f
  */
 describe.skipIf(process.env.DB_TESTS !== '1')('F2 users, roles and team', () => {
   afterAll(() => prisma.$disconnect());
-
-  async function roleId(owner: Awaited<ReturnType<typeof registeredOwner>>, key: string) {
-    const roles = (await owner.get('/api/v1/roles')).body.data as { id: string; key: string }[];
-    const r = roles.find((x) => x.key === key);
-    if (!r) throw new Error(`no role ${key}`);
-    return r.id;
-  }
-
-  /** A verified owner, ready to invite people. */
-  async function verifiedOwner() {
-    const owner = await registeredOwner();
-    await verifyEmailOf(owner.input.email);
-    return owner;
-  }
-
-  /** Invites someone with a role and has them accept; returns their signed-in client. */
-  async function addMember(
-    owner: Awaited<ReturnType<typeof registeredOwner>>,
-    roleKey: string,
-    extra: Record<string, unknown> = {},
-  ) {
-    const email = uniqueEmail(roleKey);
-    const res = await owner.post('/api/v1/users', {
-      email,
-      roleId: await roleId(owner, roleKey),
-      ...extra,
-    });
-    if (res.status !== 201) throw new Error(`invite failed: ${JSON.stringify(res.body)}`);
-    const member = client();
-    const accepted = await member.post('/api/v1/invitations/accept', {
-      token: inviteTokenFor(email),
-      name: `Member ${roleKey}`,
-      password: 'galle fort lighthouse',
-      acceptTerms: true,
-    });
-    if (accepted.status !== 200) throw new Error(`accept failed: ${JSON.stringify(accepted.body)}`);
-    return { ...member, email, userId: accepted.body.data.user.id as string };
-  }
 
   describe('inviting by email (single-use, expiring)', () => {
     it('needs a confirmed email before inviting', async () => {

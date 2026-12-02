@@ -1,11 +1,69 @@
-import { PagePlaceholder } from '@/components/shared/PagePlaceholder';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { RecordDetail } from '@/components/shared/RecordDetail';
+import {
+  ContactsPanel,
+  DataPanel,
+  HistoryPanel,
+  NotesPanel,
+  ProfilePanel,
+  SitesPanel,
+} from '@/features/customers/components/CustomerPanels';
+import { CustomerStatusBadge } from '@/features/customers/components/CustomerStatusBadge';
+import type { Customer, Note } from '@/features/customers/types';
+import { requireSession } from '@/lib/require-session';
+import { serverGet } from '@/lib/server-api';
 
-export default async function Page({ params }: { params: Promise<{ customerId: string }> }) {
+export const metadata: Metadata = { title: 'Customer' };
+
+/** One customer (spec F3: /app/customers/[customerId]). */
+export default async function CustomerPage({
+  params,
+}: {
+  params: Promise<{ customerId: string }>;
+}) {
+  const me = await requireSession();
+  const t = await getTranslations('customers');
   const { customerId } = await params;
+  if (!/^[0-9a-f-]{36}$/i.test(customerId)) notFound();
+
+  const [customer, notes] = await Promise.all([
+    serverGet<Customer>(`/customers/${customerId}`),
+    serverGet<Note[]>(`/customers/${customerId}/notes`),
+  ]);
+  if (!customer) notFound();
+
+  const perms = me.membership?.permissions ?? [];
+  const canEdit = perms.includes('customer.update');
+
   return (
-    <RecordDetail kind="customer" id={customerId}>
-      <PagePlaceholder nested />
+    <RecordDetail
+      kind="customer"
+      id={customer.id}
+      title={customer.name}
+      labels={{ owner: t('detail.typeLabel'), nextAction: t('detail.channelLabel') }}
+      status={<CustomerStatusBadge status={customer.status} anonymized={customer.anonymized} />}
+      owner={t(`type.${customer.customerType}`)}
+      nextAction={customer.preferredChannel ? t(`channel.${customer.preferredChannel}`) : undefined}
+    >
+      <div className="space-y-4">
+        <ProfilePanel customer={customer} canEdit={canEdit} />
+        <ContactsPanel customer={customer} canEdit={canEdit} />
+        <SitesPanel customer={customer} canEdit={canEdit} />
+        <NotesPanel
+          customerId={customer.id}
+          notes={notes ?? []}
+          canAdd={canEdit && !customer.anonymized}
+        />
+        <HistoryPanel />
+        <DataPanel
+          customer={customer}
+          canExport={perms.includes('customer.export')}
+          canAnonymize={canEdit}
+          emailVerified={me.user.emailVerified}
+        />
+      </div>
     </RecordDetail>
   );
 }

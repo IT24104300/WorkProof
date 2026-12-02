@@ -222,7 +222,9 @@
     "already_member": "This person is already a member of your company.",
     "role_invalid": "Choose a role from the list.",
     "branch_invalid": "Choose a branch from the list.",
-    "permission_invalid": "One of these permissions cannot be given to company roles."
+    "permission_invalid": "One of these permissions cannot be given to company roles.",
+    "phone_invalid": "Enter a phone number using digits, spaces, + ( ) or -.",
+    "coordinates_pair": "Give both latitude and longitude, or neither."
   },
   "categories": {
     "cleaning": "Cleaning",
@@ -506,6 +508,119 @@
     },
     "audit": {
       "read": "View the activity log"
+    }
+  },
+  "customers": {
+    "title": "Customers",
+    "description": "People and organisations you work for, their sites and contacts.",
+    "add": "New customer",
+    "addTitle": "New customer",
+    "create": "Create customer",
+    "cancel": "Cancel",
+    "exportCsv": "Export to spreadsheet (CSV)",
+    "search": "Search by name, email, phone or contact",
+    "typeFilter": "Type",
+    "allTypes": "All types",
+    "statusFilter": "Show",
+    "showActive": "Active customers",
+    "showArchived": "Archived",
+    "showAll": "All",
+    "emptyTitle": "No customers found",
+    "emptyBody": "Add your first customer, or change the search.",
+    "siteCount": "{count, plural, =0 {no sites} one {# site} other {# sites}}",
+    "status": {
+      "ACTIVE": "Active",
+      "INACTIVE": "Archived",
+      "ANONYMIZED": "Anonymised"
+    },
+    "type": {
+      "INDIVIDUAL": "Individual",
+      "BUSINESS": "Organisation"
+    },
+    "channel": {
+      "EMAIL": "Email",
+      "PHONE": "Phone call",
+      "SMS": "SMS",
+      "WHATSAPP": "WhatsApp"
+    },
+    "form": {
+      "type": "Customer type",
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "billingAddress": "Billing address",
+      "preferredChannel": "Preferred way to contact",
+      "noPreference": "No preference"
+    },
+    "detail": {
+      "profile": "Customer details",
+      "archive": "Archive",
+      "reactivate": "Reactivate",
+      "anonymizedNote": "This customer was anonymised: their personal details were removed. Their history is kept.",
+      "saved": "Saved.",
+      "save": "Save changes",
+      "typeLabel": "Type",
+      "channelLabel": "Preferred contact"
+    },
+    "contacts": {
+      "title": "Contacts",
+      "add": "Add contact",
+      "none": "No contacts yet.",
+      "primary": "Primary",
+      "edit": "Edit",
+      "name": "Name",
+      "jobTitle": "Job title",
+      "email": "Email",
+      "phone": "Phone",
+      "makePrimary": "Main contact for this customer",
+      "save": "Save contact",
+      "cancel": "Cancel"
+    },
+    "sites": {
+      "title": "Service sites",
+      "add": "Add site",
+      "none": "No sites yet. Add the addresses where you do the work.",
+      "closed": "closed",
+      "accessShort": "Access: {notes}",
+      "map": "Open map",
+      "edit": "Edit",
+      "label": "Site name",
+      "labelHint": "For example “Head office” or “Warehouse 2”.",
+      "address": "Address",
+      "latitude": "Latitude (optional)",
+      "longitude": "Longitude (optional)",
+      "coordsHint": "Give both or neither, e.g. 6.9271 and 79.8612.",
+      "accessNotes": "Access instructions (optional)",
+      "accessHint": "Gate codes, parking, who to ask on arrival. Shown to staff going there.",
+      "open": "Site is open for work",
+      "save": "Save site",
+      "cancel": "Cancel"
+    },
+    "notes": {
+      "title": "Notes",
+      "add": "Add a note",
+      "hint": "Notes cannot be edited after saving.",
+      "save": "Save note",
+      "none": "No notes yet.",
+      "unknownAuthor": "Former team member"
+    },
+    "history": {
+      "title": "History",
+      "jobs": "Jobs",
+      "quotes": "Quotes",
+      "invoices": "Invoices",
+      "payments": "Payments",
+      "complaints": "Complaints",
+      "none": "None yet"
+    },
+    "data": {
+      "title": "Personal data",
+      "body": "Export everything held about this customer when they ask for it, or remove their personal details for good when they ask to be forgotten.",
+      "verifyFirst": "Confirm your email address before exporting or removing personal data.",
+      "export": "Export their data (JSON)",
+      "anonymize": "Remove personal details",
+      "confirmTitle": "Remove the personal details of {name}?",
+      "confirmBody": "Their name, email, phone, addresses, contacts and notes are deleted for good. The record stays, so past jobs and invoices remain complete. This cannot be undone."
     }
   }
 }

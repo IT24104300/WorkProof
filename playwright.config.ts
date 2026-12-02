@@ -17,6 +17,9 @@ export const OWNER_STATE = 'e2e/.auth/owner.json';
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
+  // Half the CPU cores: the web app, API and database share the machine with the
+  // browsers, and accessibility checks are heavy. More workers caused time-outs.
+  workers: '50%',
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',

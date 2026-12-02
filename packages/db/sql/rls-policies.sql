@@ -54,3 +54,14 @@ CREATE POLICY tenant_read ON "activity_events" FOR SELECT
   USING ("tenant_id" = app_current_tenant());
 CREATE POLICY tenant_insert ON "activity_events" FOR INSERT
   WITH CHECK ("tenant_id" = app_current_tenant());
+
+-- customer_notes (F3): read, add, and delete only when anonymising; never edit.
+-- Migration 20261202100000_f3_customers.
+ALTER TABLE "customer_notes" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "customer_notes" FORCE ROW LEVEL SECURITY;
+CREATE POLICY tenant_read ON "customer_notes" FOR SELECT
+  USING ("tenant_id" = app_current_tenant());
+CREATE POLICY tenant_insert ON "customer_notes" FOR INSERT
+  WITH CHECK ("tenant_id" = app_current_tenant());
+CREATE POLICY tenant_delete ON "customer_notes" FOR DELETE
+  USING ("tenant_id" = app_current_tenant());
