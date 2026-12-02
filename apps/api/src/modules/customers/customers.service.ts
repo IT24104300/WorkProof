@@ -1,5 +1,6 @@
 import { prisma, withTenant, type Prisma, type TenantTx } from '@workproof/db';
 import type {
+  TimelineQuery,
   CreateContactInput,
   CreateCustomerInput,
   CreateSiteInput,
@@ -24,6 +25,7 @@ import {
   assertNotAnonymized,
   csvCell,
 } from './customers.policy';
+import * as auditLog from '../audit/audit.service';
 import * as repo from './customers.repository';
 
 type Ctx = { auth: AuthContext; requestId: string };
@@ -31,7 +33,14 @@ type Ctx = { auth: AuthContext; requestId: string };
 function audit(
   tx: TenantTx,
   { auth, requestId }: Ctx,
-  e: { entityType: string; entityId: string; action: string; before?: object; after?: object },
+  e: {
+    entityType: string;
+    entityId: string;
+    action: string;
+    before?: object;
+    after?: object;
+    metadata?: object;
+  },
 ) {
   return recordActivity(tx, {
     tenantId: auth.tenantId,
@@ -95,6 +104,12 @@ export function list(
 
 export function get(auth: AuthContext, id: string) {
   return withTenant(auth.tenantId, async (tx) => toCustomerDto(await loadCustomer(tx, id)));
+}
+
+/** The customer's audit timeline: only for people who can open the customer. */
+export async function activity(auth: AuthContext, id: string, q: TimelineQuery) {
+  await withTenant(auth.tenantId, (tx) => loadCustomer(tx, id));
+  return auditLog.timeline(auth, { type: 'customer', id }, q);
 }
 
 export function create(ctx: Ctx, input: CreateCustomerInput) {
@@ -349,7 +364,7 @@ export function exportCsv(ctx: Ctx) {
       entityType: 'tenant',
       entityId: ctx.auth.tenantId,
       action: 'customer.exported',
-      after: { count: rows.length },
+      metadata: { rows: rows.length, format: 'csv' },
     });
     // BOM so spreadsheet apps read Tamil and other non-Latin text correctly.
     return `\uFEFF${lines.join('\r\n')}\r\n`;
@@ -365,6 +380,7 @@ export async function exportOne(ctx: Ctx, customerId: string) {
       entityType: 'customer',
       entityId: customerId,
       action: 'customer.data_exported',
+      metadata: { format: 'json' },
     });
     return r;
   });

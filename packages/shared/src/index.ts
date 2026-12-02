@@ -12,3 +12,4 @@ export * from './schemas/auth';
 export * from './schemas/company';
 export * from './schemas/user';
 export * from './schemas/customer';
+export * from './schemas/activity';

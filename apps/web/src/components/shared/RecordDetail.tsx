@@ -1,6 +1,7 @@
 import { getTranslations } from 'next-intl/server';
 import type { ReactNode } from 'react';
-import { ActivityTimeline, type TimelineEvent } from './ActivityTimeline';
+import type { ActivityEvent } from '@/features/activity/types';
+import { ActivityTimeline } from './ActivityTimeline';
 
 export type RecordKind = 'job' | 'customer' | 'teamMember' | 'quote' | 'invoice';
 
@@ -17,6 +18,7 @@ export async function RecordDetail({
   owner,
   nextAction,
   events,
+  fullLogHref,
   children,
 }: {
   kind: RecordKind;
@@ -28,7 +30,10 @@ export async function RecordDetail({
   status?: ReactNode;
   owner?: ReactNode;
   nextAction?: ReactNode;
-  events?: TimelineEvent[];
+  /** The record's activity timeline, newest first (F4). */
+  events?: ActivityEvent[];
+  /** Link to this record in the full activity log, for people allowed to open it. */
+  fullLogHref?: string;
   children?: ReactNode;
 }) {
   const t = await getTranslations('record');
@@ -60,7 +65,7 @@ export async function RecordDetail({
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0">{children}</div>
-        <ActivityTimeline events={events} />
+        <ActivityTimeline events={events} fullLogHref={fullLogHref} />
       </div>
     </div>
   );

@@ -11,7 +11,9 @@ import {
   SitesPanel,
 } from '@/features/customers/components/CustomerPanels';
 import { CustomerStatusBadge } from '@/features/customers/components/CustomerStatusBadge';
+import type { ActivityEvent } from '@/features/activity/types';
 import type { Customer, Note } from '@/features/customers/types';
+import { canOpenFullLog } from '@/lib/viewer';
 import { requireSession } from '@/lib/require-session';
 import { serverGet } from '@/lib/server-api';
 
@@ -28,14 +30,18 @@ export default async function CustomerPage({
   const { customerId } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(customerId)) notFound();
 
-  const [customer, notes] = await Promise.all([
+  const [customer, notes, events] = await Promise.all([
     serverGet<Customer>(`/customers/${customerId}`),
     serverGet<Note[]>(`/customers/${customerId}/notes`),
+    serverGet<ActivityEvent[]>(`/customers/${customerId}/activity?limit=15`),
   ]);
   if (!customer) notFound();
 
   const perms = me.membership?.permissions ?? [];
   const canEdit = perms.includes('customer.update');
+  const fullLog = canOpenFullLog(me)
+    ? `/app/settings/activity?entityType=customer&entityId=${customer.id}`
+    : undefined;
 
   return (
     <RecordDetail
@@ -46,6 +52,8 @@ export default async function CustomerPage({
       status={<CustomerStatusBadge status={customer.status} anonymized={customer.anonymized} />}
       owner={t(`type.${customer.customerType}`)}
       nextAction={customer.preferredChannel ? t(`channel.${customer.preferredChannel}`) : undefined}
+      events={events ?? []}
+      fullLogHref={fullLog}
     >
       <div className="space-y-4">
         <ProfilePanel customer={customer} canEdit={canEdit} />

@@ -6,7 +6,7 @@ import { addMember, verifiedOwner } from '../helpers';
  * AC-02: a user from Tenant A cannot read, update, export or infer Tenant B
  * records by changing IDs. One sweep across every kind of record built so far;
  * each feature's own test file goes deeper. Extend this list with every new
- * feature (jobs, evidence, invoices, ...).
+ * feature (jobs, evidence, invoices, ...). Audit records are covered too (F4).
  */
 describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02)', () => {
   afterAll(() => prisma.$disconnect());
@@ -26,6 +26,10 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     const invite = (await a.post('/api/v1/users', { email: 'a-invitee@example.com', roleId: role }))
       .body.data.id;
 
+    // One of company A's audit records.
+    const event = (await a.get(`/api/v1/activity?entityType=customer&entityId=${customer}`)).body
+      .data[0].id;
+
     const reads = [
       `/api/v1/branches/${branch}`,
       `/api/v1/users/${staff.userId}`,
@@ -34,6 +38,9 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
       `/api/v1/customers/${customer}/contacts`,
       `/api/v1/customers/${customer}/notes`,
       `/api/v1/customers/${customer}/export`,
+      `/api/v1/customers/${customer}/activity`,
+      `/api/v1/users/${staff.userId}/activity`,
+      `/api/v1/activity/${event}`,
     ];
     for (const url of reads) expect((await b.get(url)).status, url).toBe(404);
 
@@ -46,6 +53,10 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect((await b.post(`/api/v1/customers/${customer}/notes`, { body: 'x' })).status).toBe(404);
     expect((await b.post(`/api/v1/customers/${customer}/anonymize`)).status).toBe(404);
     expect((await b.post(`/api/v1/invitations/${invite}/revoke`)).status).toBe(404);
+    expect(
+      (await b.post(`/api/v1/activity/${event}/corrections`, { reason: 'Not yours to correct' }))
+        .status,
+    ).toBe(404);
     // Using A's custom role is refused the same way as a role that does not exist.
     expect((await b.post('/api/v1/users', { email: 'x@example.com', roleId: role })).status).toBe(
       400,
@@ -60,6 +71,9 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect(await ids('/api/v1/customers')).not.toContain(customer);
     expect(await ids('/api/v1/invitations')).not.toContain(invite);
     expect((await b.agent.get('/api/v1/customers/export')).text).not.toContain('A customer');
+    // B's audit log never shows A's records, even when asked for them by id.
+    expect(await ids('/api/v1/activity')).not.toContain(event);
+    expect(await ids(`/api/v1/activity?entityType=customer&entityId=${customer}`)).toEqual([]);
 
     // Company A still sees everything.
     expect((await a.get(`/api/v1/customers/${customer}`)).status).toBe(200);

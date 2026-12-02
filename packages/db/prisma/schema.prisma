@@ -386,11 +386,23 @@ model ActivityEvent {
   afterJson  Json?    @map("after_json")
   requestId  String?  @map("request_id")
   occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  /// Why the change was made, when the person gave one (suspensions, corrections, ...).
+  reason     String?
+  /// Who or what made the change: user | system | platform | integration.
+  source     String   @default("user")
+  /// Extra facts about the event that are not before/after values (counts, export sizes, ...).
+  metadata   Json?
+  /// Set on a correction record: the earlier event it corrects. History is never rewritten.
+  correctsEventId String? @map("corrects_event_id") @db.Uuid
 
-  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  correctsEvent ActivityEvent?  @relation("ActivityCorrections", fields: [correctsEventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  corrections   ActivityEvent[] @relation("ActivityCorrections")
 
   @@index([tenantId, entityType, entityId, occurredAt])
   @@index([tenantId, occurredAt])
+  @@index([tenantId, actorId, occurredAt])
+  @@index([correctsEventId])
   @@map("activity_events")
 }
 

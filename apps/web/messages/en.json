@@ -56,7 +56,8 @@
     "checklists": "Checklists",
     "notifications": "Notifications",
     "integrations": "Integrations",
-    "subscription": "Subscription"
+    "subscription": "Subscription",
+    "activity": "Activity log"
   },
   "auth": {
     "login": {
@@ -507,7 +508,8 @@
       "export": "Export reports"
     },
     "audit": {
-      "read": "View the activity log"
+      "read": "View the activity log",
+      "correct": "Add correction notes to the activity log"
     }
   },
   "customers": {
@@ -621,6 +623,145 @@
       "anonymize": "Remove personal details",
       "confirmTitle": "Remove the personal details of {name}?",
       "confirmBody": "Their name, email, phone, addresses, contacts and notes are deleted for good. The record stays, so past jobs and invoices remain complete. This cannot be undone."
+    }
+  },
+  "activity": {
+    "title": "Activity log",
+    "description": "Every important change in your company: who made it, when and why. Entries cannot be edited or deleted; mistakes get a correction note beside them.",
+    "fullLog": "See the full history",
+    "filters": "Filter the activity log",
+    "recordType": "Kind of record",
+    "allRecords": "All records",
+    "actionGroup": "Area",
+    "allActions": "All areas",
+    "person": "Done by",
+    "anyone": "Anyone",
+    "from": "From",
+    "to": "To",
+    "apply": "Show",
+    "clear": "Clear filters",
+    "oneRecord": "Showing the history of one record ({kind}).",
+    "showAll": "Show everything",
+    "empty": "Nothing has been recorded yet.",
+    "emptyFiltered": "Nothing matches these filters.",
+    "emptyBody": "Changes to your company, people, roles and customers appear here as they happen.",
+    "branchLimited": "The full activity log is for people who work across all branches. You can still see each record’s own history on its page.",
+    "pages": "Activity log pages",
+    "older": "Older entries",
+    "newest": "Back to the newest",
+    "openRecord": "Open",
+    "system": "WorkProof (automatic)",
+    "formerMember": "A former member",
+    "reason": "Reason: {reason}",
+    "requestId": "Request {id}",
+    "corrected": "Corrected",
+    "correctionBy": "Correction by {name}, {when}: {reason}",
+    "addCorrection": "Add a correction",
+    "correctionLabel": "What is wrong with this entry?",
+    "correctionHint": "The entry stays as it is. Your note is added beside it with your name and the time, and cannot be removed.",
+    "saveCorrection": "Save correction",
+    "cancel": "Cancel",
+    "changed": "Changed: {fields}",
+    "change": "{field}: {from} → {to}",
+    "added": "Added: {items}",
+    "removed": "Removed: {items}",
+    "emptyValue": "(empty)",
+    "yes": "Yes",
+    "no": "No",
+    "source": {
+      "user": "by a person",
+      "system": "automatic",
+      "platform": "by WorkProof support",
+      "integration": "by a connected app"
+    },
+    "entity": {
+      "tenant": "Company",
+      "branch": "Branch",
+      "user": "Team member",
+      "role": "Role",
+      "invitation": "Invitation",
+      "customer": "Customer"
+    },
+    "group": {
+      "company": "Company settings",
+      "branch": "Branches",
+      "user": "Team members",
+      "invitation": "Invitations",
+      "role": "Roles and permissions",
+      "customer": "Customers",
+      "activity": "Corrections"
+    },
+    "fields": {
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone",
+      "address": "Address",
+      "billingAddress": "Billing address",
+      "preferredChannel": "Preferred contact",
+      "customerType": "Customer type",
+      "status": "Status",
+      "label": "Site name",
+      "latitude": "Map position",
+      "longitude": "Map position",
+      "accessNotes": "Access instructions",
+      "jobTitle": "Job title",
+      "isPrimary": "Main contact",
+      "employmentType": "Employment type",
+      "employeeNumber": "Employee number",
+      "timezone": "Time zone",
+      "countryCode": "Country",
+      "baseCurrency": "Currency",
+      "defaultLanguage": "Language",
+      "businessCategory": "Business type",
+      "role": "Role"
+    },
+    "actions": {
+      "unknown": "Recorded “{action}”",
+      "tenant": {
+        "created": "Created the company account"
+      },
+      "company": {
+        "updated": "Changed the company settings"
+      },
+      "branch": {
+        "created": "Added the branch “{name}”",
+        "updated": "Changed a branch"
+      },
+      "invitation": {
+        "sent": "Invited {email} as {role}",
+        "resent": "Sent an invitation again",
+        "revoked": "Cancelled an invitation",
+        "accepted": "Joined the company as {role}"
+      },
+      "user": {
+        "role_changed": "Role changed from {from} to {to}",
+        "branch_changed": "Moved to another branch",
+        "suspended": "Suspended",
+        "deactivated": "Deactivated",
+        "reactivated": "Reactivated",
+        "updated": "Changed employment details"
+      },
+      "role": {
+        "created": "Created the role “{name}”",
+        "permissions_changed": "Changed what a role can do"
+      },
+      "customer": {
+        "created": "Added the customer",
+        "updated": "Changed the customer details",
+        "archived": "Archived the customer",
+        "reactivated": "Made the customer active again",
+        "site_added": "Added the site “{label}”",
+        "site_updated": "Changed a site",
+        "contact_added": "Added a contact",
+        "contact_updated": "Changed a contact",
+        "note_added": "Added a note",
+        "exported": "Exported {rows, plural, one {# customer} other {# customers}} to a spreadsheet",
+        "data_exported": "Downloaded everything held about this customer",
+        "anonymized": "Removed the customer’s personal details"
+      },
+      "activity": {
+        "corrected": "Added a correction to an earlier entry"
+      }
     }
   }
 }

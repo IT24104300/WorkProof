@@ -1,5 +1,5 @@
 import { prisma, withTenant, type Prisma } from '@workproof/db';
-import type { InviteUserInput, UpdateUserInput } from '@workproof/shared';
+import type { InviteUserInput, TimelineQuery, UpdateUserInput } from '@workproof/shared';
 import { email as mailer } from '../../adapters/email/provider';
 import { recordActivity } from '../../common/events/activity';
 import { AppError } from '../../common/errors/app-error';
@@ -9,6 +9,7 @@ import { authorize } from '../../common/policy/authorize';
 import { hashToken, newToken } from '../../common/security/tokens';
 import { env } from '../../config/env';
 import type { AuthContext } from '../../types/express';
+import * as auditLog from '../audit/audit.service';
 import { rolePermissionKeys } from '../roles/roles.mapper';
 import { OWNER_ROLE_KEY, assertCanAssignRole } from '../roles/roles.policy';
 import * as roleRepo from '../roles/roles.repository';
@@ -251,6 +252,21 @@ export async function revokeInvitation(auth: AuthContext, id: string, requestId:
 }
 
 // ---------------------------------------------------------------------------
+// Audit timeline
+// ---------------------------------------------------------------------------
+
+/** A member's audit timeline: only for people who can open that member. */
+export async function activity(auth: AuthContext, userId: string, q: TimelineQuery) {
+  const m = await repo.findMember(auth.tenantId, userId);
+  if (!m || m.status === 'INVITED') throw AppError.notFound('Team member');
+  authorize(auth, {
+    permission: 'user.read',
+    resource: { tenantId: m.tenantId, branchId: m.branchId },
+  });
+  return auditLog.timeline(auth, { type: 'user', id: userId }, q);
+}
+
+// ---------------------------------------------------------------------------
 // Changing a member: role, branch, status, employment details
 // ---------------------------------------------------------------------------
 
@@ -319,7 +335,8 @@ export async function update(
       ...base,
       action,
       before: { status: m.status },
-      after: { status: input.status, reason: input.statusReason ?? null },
+      after: { status: input.status },
+      reason: input.status === 'ACTIVE' ? null : (input.statusReason ?? null),
     });
   }
 
