@@ -2,13 +2,14 @@ import { prisma, withTenant } from '@workproof/db';
 import { SCHEDULED_WORK_STATUSES } from '@workproof/shared';
 import { activeMembersWith } from '../../common/members';
 import { logger } from '../../common/logger';
+import { retryEvents } from '../integrations/integrations.service';
 import { deliverEmails, queueNotifications, retryFailedEmails } from './notifications.service';
 
 /**
  * Periodic work that is not caused by a request (spec §17):
  * - "Job overdue": scheduled work whose end time has passed without being
  *   submitted notifies its assignees and the managers, once per schedule;
- * - failed notification emails are retried with a growing wait.
+ * - failed notification emails and provider events are retried with a growing wait.
  * Each company is handled inside its own tenant scope.
  */
 export async function runSweeps(opts: { now?: Date; tenantIds?: string[] } = {}) {
@@ -62,6 +63,8 @@ export async function runSweeps(opts: { now?: Date; tenantIds?: string[] } = {})
       });
       await deliverEmails(tenantId, emails);
       await retryFailedEmails(tenantId);
+      // Failed provider events (webhooks) get another go once their wait is over.
+      await retryEvents(tenantId);
     } catch (err) {
       logger.error({ err: (err as Error).message, tenantId }, 'notification sweep failed');
     }

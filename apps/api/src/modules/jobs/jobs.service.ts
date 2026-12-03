@@ -16,6 +16,12 @@ import { recordActivity } from '../../common/events/activity';
 import { decodeCursor, toCursorPage } from '../../common/http/pagination';
 import { activeMembersWith, canTakeJobs, membersAccess } from '../../common/members';
 import type { AuthContext } from '../../types/express';
+import {
+  decideFromTransition,
+  openApprovals,
+  sendAfterCommit,
+  type ApprovalSideEffects,
+} from '../approvals/approvals.service';
 import * as auditLog from '../audit/audit.service';
 import {
   deliverEmails,
@@ -572,11 +578,19 @@ const ACTION: Partial<Record<JobStatus, string>> = {
 export async function transition(ctx: Ctx, id: string, input: TransitionInput) {
   const { auth } = ctx;
   const name = await actorName(auth.userId);
+  let approvalFx: ApprovalSideEffects | null = null;
   const emails = await withTenant(auth.tenantId, async (tx) => {
     const job = await loadJob(tx, auth, id);
     const from = job.status as JobStatus;
     const to = input.to;
     assertTransition(auth, factsOf(job, auth), to, input.reason);
+
+    // F11: leaving "awaiting approval" is a decision on the open approval request,
+    // recorded there (the supervisor's, or an override of the customer's).
+    if (from === 'AWAITING_APPROVAL' && (to === 'COMPLETED' || to === 'REWORK_REQUIRED')) {
+      approvalFx = await decideFromTransition(tx, ctx, id, to, input.reason, input.overrideReason);
+      return [];
+    }
 
     // AC-07: required work must be done before submitting, unless a manager
     // with job.close overrides it, with the reason recorded.
@@ -651,6 +665,9 @@ export async function transition(ctx: Ctx, id: string, input: TransitionInput) {
         metadata: { problems: overridden.map((p) => p.issue) },
       });
     }
+    if (needsApproval || to === 'AWAITING_APPROVAL') {
+      approvalFx = await openApprovals(tx, ctx, job);
+    }
     if (needsApproval) {
       await recordActivity(tx, {
         tenantId: auth.tenantId,
@@ -690,7 +707,13 @@ export async function transition(ctx: Ctx, id: string, input: TransitionInput) {
     return [];
   });
   await deliverEmails(auth.tenantId, emails);
+  if (approvalFx) await sendAfterCommit(auth.tenantId, approvalFx);
   return get(auth, id);
+}
+
+/** POST /jobs/:id/submit (spec §13): submit the work for review. */
+export function submit(ctx: Ctx, id: string, overrideReason?: string) {
+  return transition(ctx, id, { to: 'SUBMITTED', ...(overrideReason ? { overrideReason } : {}) });
 }
 
 // ---------------------------------------------------------------------------

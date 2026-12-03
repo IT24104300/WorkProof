@@ -12,3 +12,5 @@ process.env.APP_URL ??= 'http://localhost:3000';
 process.env.RATE_LIMIT_SCALE ??= '1000';
 // Evidence files go to a throwaway folder (local storage driver).
 process.env.STORAGE_DIR ??= path.join(os.tmpdir(), 'workproof-test-storage');
+// AI calls use the deterministic test model.
+process.env.AI_PROVIDER ??= 'mock';

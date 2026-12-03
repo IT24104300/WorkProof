@@ -52,6 +52,10 @@ model Tenant {
   status           TenantStatus @default(ACTIVE)
   /// Last job number handed out; the next job gets this + 1 (J-1001 first).
   jobSequence      Int          @default(1000) @map("job_sequence")
+  quoteSequence    Int          @default(1000) @map("quote_sequence")
+  invoiceSequence  Int          @default(1000) @map("invoice_sequence")
+  /// Why the company was suspended, by platform staff (F16).
+  statusReason     String?      @map("status_reason")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -66,6 +70,16 @@ model Tenant {
   jobs                    Job[]
   notifications           Notification[]
   notificationPreferences NotificationPreference[]
+  approvals               Approval[]
+  taxRates                TaxRate[]
+  quotes                  Quote[]
+  invoices                Invoice[]
+  expenses                Expense[]
+  integrations            Integration[]
+  integrationEvents       IntegrationEvent[]
+  aiRequests              AiRequest[]
+  subscription            Subscription?
+  supportAccess           SupportAccess[]
 
   @@map("tenants")
 }
@@ -319,6 +333,8 @@ model Customer {
   contacts CustomerContact[]
   notes    CustomerNote[]
   jobs     Job[]
+  quotes   Quote[]
+  invoices Invoice[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, name])
@@ -611,6 +627,8 @@ model Job {
   completedAt         DateTime?      @map("completed_at") @db.Timestamptz(6)
   cancelledAt         DateTime?      @map("cancelled_at") @db.Timestamptz(6)
   overdueNotifiedAt   DateTime?      @map("overdue_notified_at") @db.Timestamptz(6)
+  /// Counts submissions; each approval request names the submission it is about.
+  approvalVersion     Int            @default(0) @map("approval_version")
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -625,6 +643,9 @@ model Job {
   comments    JobComment[]
   responses   JobChecklistResponse[]
   evidence    EvidenceFile[]
+  approvals   Approval[]
+  invoices    Invoice[]
+  expenses    Expense[]
 
   @@unique([tenantId, jobNumber])
   @@index([tenantId, status, scheduledStart])
@@ -849,4 +870,481 @@ model NotificationPreference {
 
   @@unique([tenantId, userId, eventType, channel])
   @@map("notification_preferences")
+}
+
+// ---------------------------------------------------------------------------
+// F11: approvals (spec §6.8)
+// ---------------------------------------------------------------------------
+
+enum ApproverType {
+  SUPERVISOR
+  CUSTOMER
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CLARIFICATION_REQUESTED
+  /// Replaced by a newer submission of the same job.
+  CANCELLED
+  /// Decided by an authorised manager instead of the approver, with a reason.
+  OVERRIDDEN
+}
+
+/// One request for one approver to approve one submission of one job (AC-08).
+model Approval {
+  id             String         @id @default(uuid()) @db.Uuid
+  tenantId       String         @map("tenant_id") @db.Uuid
+  jobId          String         @map("job_id") @db.Uuid
+  approverType   ApproverType   @map("approver_type")
+  /// A user (supervisor) or a customer contact.
+  approverId     String?        @map("approver_id") @db.Uuid
+  approverName   String?        @map("approver_name")
+  approverEmail  String?        @map("approver_email")
+  status         ApprovalStatus @default(PENDING)
+  comment        String?
+  /// The job's submission number this request is about; decisions must quote it.
+  requestVersion Int            @map("request_version")
+  /// The evidence ids the approver was shown.
+  evidenceIds    Json           @default("[]") @map("evidence_ids")
+  /// What the approver was shown: title, tasks, checklist outcome.
+  summary        Json
+  linkSentAt     DateTime?      @map("link_sent_at") @db.Timestamptz(6)
+  requestedBy    String?        @map("requested_by") @db.Uuid
+  requestedAt    DateTime       @default(now()) @map("requested_at") @db.Timestamptz(6)
+  decidedAt      DateTime?      @map("decided_at") @db.Timestamptz(6)
+  /// The signed-in user who decided (reviewers, managers); null for link decisions.
+  decidedBy      String?        @map("decided_by") @db.Uuid
+  decidedByName  String?        @map("decided_by_name")
+  overrideReason String?        @map("override_reason")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, status])
+  @@index([tenantId, status, requestedAt])
+  @@map("approvals")
+}
+
+/// One-time customer approval links. Looked up by token before the company is
+/// known, so not under RLS (like invitations); only the SHA-256 is stored.
+model ApprovalLink {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  tenantId   String    @map("tenant_id") @db.Uuid
+  approvalId String    @unique @map("approval_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  usedAt     DateTime? @map("used_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("approval_links")
+}
+
+// ---------------------------------------------------------------------------
+// F12: quotes, invoices, payments, expenses (spec §6.9)
+// ---------------------------------------------------------------------------
+
+/// A tax rate, versioned by validity dates (spec §6.9: country-specific, versioned).
+model TaxRate {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @map("tenant_id") @db.Uuid
+  name        String
+  countryCode String    @map("country_code") @db.Char(2)
+  ratePercent Decimal   @map("rate_percent") @db.Decimal(7, 4)
+  validFrom   DateTime  @map("valid_from") @db.Date
+  validTo     DateTime? @map("valid_to") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, countryCode, validFrom])
+  @@map("tax_rates")
+}
+
+enum QuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CONVERTED
+}
+
+model Quote {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  customerId    String      @map("customer_id") @db.Uuid
+  quoteNumber   Int         @map("quote_number")
+  status        QuoteStatus @default(DRAFT)
+  currency      String      @db.Char(3)
+  subtotal      Decimal     @db.Decimal(18, 4)
+  discountTotal Decimal     @default(0) @map("discount_total") @db.Decimal(18, 4)
+  taxTotal      Decimal     @map("tax_total") @db.Decimal(18, 4)
+  total         Decimal     @db.Decimal(18, 4)
+  validUntil    DateTime?   @map("valid_until") @db.Date
+  terms         String?
+  notes         String?
+  sentAt        DateTime?   @map("sent_at") @db.Timestamptz(6)
+  decidedAt     DateTime?   @map("decided_at") @db.Timestamptz(6)
+  decisionNote  String?     @map("decision_note")
+  jobId         String?     @map("job_id") @db.Uuid
+  invoiceId     String?     @map("invoice_id") @db.Uuid
+  createdBy     String?     @map("created_by") @db.Uuid
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer    @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lines    QuoteLine[]
+
+  @@unique([tenantId, quoteNumber])
+  @@index([tenantId, status, createdAt])
+  @@map("quotes")
+}
+
+model QuoteLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
+  quoteId         String  @map("quote_id") @db.Uuid
+  description     String
+  quantity        Decimal @db.Decimal(14, 3)
+  unitPrice       Decimal @map("unit_price") @db.Decimal(18, 4)
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  taxRate         Decimal @default(0) @map("tax_rate") @db.Decimal(7, 4)
+  lineSubtotal    Decimal @map("line_subtotal") @db.Decimal(18, 4)
+  lineDiscount    Decimal @default(0) @map("line_discount") @db.Decimal(18, 4)
+  lineTax         Decimal @map("line_tax") @db.Decimal(18, 4)
+  lineTotal       Decimal @map("line_total") @db.Decimal(18, 4)
+  sortOrder       Int     @default(0) @map("sort_order")
+
+  quote Quote @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+
+  @@index([quoteId, sortOrder])
+  @@map("quote_lines")
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+model Invoice {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  customerId    String        @map("customer_id") @db.Uuid
+  jobId         String?       @map("job_id") @db.Uuid
+  quoteId       String?       @map("quote_id") @db.Uuid
+  /// Given when the invoice is issued, so issued numbers have no gaps.
+  invoiceNumber Int?          @map("invoice_number")
+  status        InvoiceStatus @default(DRAFT)
+  currency      String        @db.Char(3)
+  subtotal      Decimal       @db.Decimal(18, 4)
+  discountTotal Decimal       @default(0) @map("discount_total") @db.Decimal(18, 4)
+  taxTotal      Decimal       @map("tax_total") @db.Decimal(18, 4)
+  total         Decimal       @db.Decimal(18, 4)
+  amountPaid    Decimal       @default(0) @map("amount_paid") @db.Decimal(18, 4)
+  balanceDue    Decimal       @map("balance_due") @db.Decimal(18, 4)
+  issuedAt      DateTime?     @map("issued_at") @db.Timestamptz(6)
+  dueAt         DateTime?     @map("due_at") @db.Date
+  voidedAt      DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidReason    String?       @map("void_reason")
+  terms         String?
+  notes         String?
+  createdBy     String?       @map("created_by") @db.Uuid
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  job      Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, status, dueAt])
+  @@index([tenantId, customerId])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id              String  @id @default(uuid()) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
+  invoiceId       String  @map("invoice_id") @db.Uuid
+  description     String
+  quantity        Decimal @db.Decimal(14, 3)
+  unitPrice       Decimal @map("unit_price") @db.Decimal(18, 4)
+  discountPercent Decimal @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  taxRate         Decimal @default(0) @map("tax_rate") @db.Decimal(7, 4)
+  lineSubtotal    Decimal @map("line_subtotal") @db.Decimal(18, 4)
+  lineDiscount    Decimal @default(0) @map("line_discount") @db.Decimal(18, 4)
+  lineTax         Decimal @map("line_tax") @db.Decimal(18, 4)
+  lineTotal       Decimal @map("line_total") @db.Decimal(18, 4)
+  sortOrder       Int     @default(0) @map("sort_order")
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, sortOrder])
+  @@map("invoice_lines")
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CARD
+  CHEQUE
+  ONLINE
+  OTHER
+}
+
+enum PaymentSource {
+  MANUAL
+  WEBHOOK
+}
+
+/// A payment received. Never edited: a mistake is corrected with a reversal.
+model Payment {
+  id              String        @id @default(uuid()) @db.Uuid
+  tenantId        String        @map("tenant_id") @db.Uuid
+  invoiceId       String        @map("invoice_id") @db.Uuid
+  amount          Decimal       @db.Decimal(18, 4)
+  currency        String        @db.Char(3)
+  method          PaymentMethod
+  reference       String?
+  paidAt          DateTime      @map("paid_at") @db.Timestamptz(6)
+  recordedBy      String?       @map("recorded_by") @db.Uuid
+  source          PaymentSource @default(MANUAL)
+  /// The provider's event id: one event can never record two payments (AC-13).
+  providerEventId String?       @map("provider_event_id")
+  /// Set on a reversal: the payment it cancels (amount is negative).
+  reversesId      String?       @map("reverses_id") @db.Uuid
+  note            String?
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, providerEventId])
+  @@index([invoiceId, paidAt])
+  @@map("payments")
+}
+
+enum ExpenseStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Expense {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @map("tenant_id") @db.Uuid
+  jobId          String?       @map("job_id") @db.Uuid
+  category       String
+  description    String?
+  amount         Decimal       @db.Decimal(18, 4)
+  currency       String        @db.Char(3)
+  occurredAt     DateTime      @map("occurred_at") @db.Date
+  status         ExpenseStatus @default(SUBMITTED)
+  submittedBy    String?       @map("submitted_by") @db.Uuid
+  approvedBy     String?       @map("approved_by") @db.Uuid
+  decidedAt      DateTime?     @map("decided_at") @db.Timestamptz(6)
+  decisionReason String?       @map("decision_reason")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  job    Job?   @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, occurredAt])
+  @@index([jobId])
+  @@map("expenses")
+}
+
+// ---------------------------------------------------------------------------
+// F14: integrations (spec §15)
+// ---------------------------------------------------------------------------
+
+enum IntegrationStatus {
+  CONNECTED
+  ERROR
+  DISCONNECTED
+}
+
+model Integration {
+  id             String            @id @default(uuid()) @db.Uuid
+  tenantId       String            @map("tenant_id") @db.Uuid
+  provider       String
+  status         IntegrationStatus @default(CONNECTED)
+  /// AES-256-GCM sealed JSON of the provider's secrets. Never sent to a browser.
+  credentials    String?
+  /// Non-secret settings, e.g. the sender address.
+  settings       Json              @default("{}")
+  scopes         Json              @default("[]")
+  lastSyncAt     DateTime?         @map("last_sync_at") @db.Timestamptz(6)
+  lastError      String?           @map("last_error")
+  lastErrorAt    DateTime?         @map("last_error_at") @db.Timestamptz(6)
+  connectedBy    String?           @map("connected_by") @db.Uuid
+  connectedAt    DateTime?         @map("connected_at") @db.Timestamptz(6)
+  disconnectedAt DateTime?         @map("disconnected_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider])
+  @@map("integrations")
+}
+
+enum IntegrationEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+  /// Gave up after the last retry; kept for a person to look at.
+  DEAD
+}
+
+/// Incoming provider events (webhooks): each event id is processed once.
+model IntegrationEvent {
+  id          String                 @id @default(uuid()) @db.Uuid
+  tenantId    String                 @map("tenant_id") @db.Uuid
+  provider    String
+  eventId     String                 @map("event_id")
+  eventType   String                 @map("event_type")
+  payload     Json
+  status      IntegrationEventStatus @default(RECEIVED)
+  attempts    Int                    @default(0)
+  lastError   String?                @map("last_error")
+  nextAttempt DateTime?              @map("next_attempt") @db.Timestamptz(6)
+  receivedAt  DateTime               @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt DateTime?              @map("processed_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, provider, eventId])
+  @@index([status, nextAttempt])
+  @@map("integration_events")
+}
+
+// ---------------------------------------------------------------------------
+// F15: AI usage log (spec §16) — what ran, never the content
+// ---------------------------------------------------------------------------
+
+model AiRequest {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  userId        String?  @map("user_id") @db.Uuid
+  feature       String
+  provider      String
+  model         String
+  promptVersion String   @map("prompt_version")
+  inputTokens   Int      @default(0) @map("input_tokens")
+  outputTokens  Int      @default(0) @map("output_tokens")
+  outcome       String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@map("ai_requests")
+}
+
+// ---------------------------------------------------------------------------
+// F16: platform administration and subscriptions (spec §14, §12)
+// Platform tables: not tenant data, not under RLS, reached only by platform admins.
+// ---------------------------------------------------------------------------
+
+model Plan {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique
+  name         String
+  priceMonthly Decimal  @map("price_monthly") @db.Decimal(18, 4)
+  currency     String   @db.Char(3)
+  /// { users, jobsPerMonth, storageGb }; null = no limit.
+  limits       Json     @default("{}")
+  /// Module keys switched on by this plan (spec §5).
+  modules      Json     @default("[]")
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions Subscription[]
+
+  @@map("plans")
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+model Subscription {
+  id                 String             @id @default(uuid()) @db.Uuid
+  tenantId           String             @unique @map("tenant_id") @db.Uuid
+  planId             String             @map("plan_id") @db.Uuid
+  status             SubscriptionStatus @default(TRIALING)
+  providerRef        String?            @map("provider_ref")
+  currentPeriodStart DateTime           @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd   DateTime           @map("current_period_end") @db.Timestamptz(6)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@map("subscriptions")
+}
+
+model FeatureFlag {
+  key         String   @id
+  description String
+  enabled     Boolean  @default(false)
+  /// Companies it is switched on for even when off for everyone.
+  tenantIds   Json     @default("[]") @map("tenant_ids")
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("feature_flags")
+}
+
+enum SupportAccessStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  REVOKED
+}
+
+/// Break-glass access to one company's data (spec §14): asked for with a reason,
+/// approved by a second platform admin, limited in time, and audited.
+model SupportAccess {
+  id          String              @id @default(uuid()) @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  requestedBy String              @map("requested_by") @db.Uuid
+  reason      String
+  status      SupportAccessStatus @default(REQUESTED)
+  decidedBy   String?             @map("decided_by") @db.Uuid
+  decidedAt   DateTime?           @map("decided_at") @db.Timestamptz(6)
+  expiresAt   DateTime?           @map("expires_at") @db.Timestamptz(6)
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@map("support_access")
+}
+
+/// What platform staff did. Append-only.
+model PlatformAuditEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  tenantId   String?  @map("tenant_id") @db.Uuid
+  reason     String?
+  metadata   Json?
+  requestId  String?  @map("request_id")
+  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  @@index([occurredAt])
+  @@index([tenantId, occurredAt])
+  @@map("platform_audit_events")
 }

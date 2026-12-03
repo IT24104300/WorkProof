@@ -48,6 +48,18 @@ tags:
     description: Photo, video and document evidence with server receipt time and SHA-256 (F10).
   - name: Notifications
     description: The signed-in person's in-app messages and notification settings (F9).
+  - name: Approvals
+    description: Supervisor and customer approval of submitted work, with one-time customer links (F11).
+  - name: Finance
+    description: Quotes, invoices, payments, expenses and tax rates (F12).
+  - name: Reports
+    description: Operations, quality, finance and receivables reports and the dashboard (F13).
+  - name: Integrations
+    description: Connections to outside services and signed provider webhooks (F14).
+  - name: AI
+    description: Draft-only AI assistance, off until a company connects its own key (F15).
+  - name: Platform
+    description: Platform administration, plans, subscriptions and support access (F16).
   - name: Branches
     description: Company branches (F1).
 
@@ -2428,6 +2440,1153 @@ paths:
         '204':
           description: Marked read.
         '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/submit:
+    post:
+      tags: [Jobs]
+      operationId: postJobsByIdSubmit
+      summary: 'Submit the work for review (same rules as the SUBMITTED transition)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/approvals:
+    get:
+      tags: [Approvals]
+      operationId: getJobsByIdApprovals
+      summary: "The job's approval history, newest submission first"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Approvals]
+      operationId: postJobsByIdApprovals
+      summary: "Send or resend the customer's one-time approval link (approval.request)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /approvals:
+    get:
+      tags: [Approvals]
+      operationId: getApprovals
+      summary: 'Open approval requests the caller can act on (approval.review or approval.override)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /approvals/{id}:
+    get:
+      tags: [Approvals]
+      operationId: getApprovalsById
+      summary: 'One approval request'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /approvals/{id}/decision:
+    post:
+      tags: [Approvals]
+      operationId: postApprovalsByIdDecision
+      summary: 'Decide a supervisor request (approval.review)'
+      description: 'Body: { decision: approved | rejected | clarification, comment, requestVersion }. The request must be pending and requestVersion must match (spec Appendix B). A rejection needs a comment and sends the job to rework.'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /approvals/{id}/override:
+    post:
+      tags: [Approvals]
+      operationId: postApprovalsByIdOverride
+      summary: 'Decide instead of the approver, with a reason, visibly marked (approval.override)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /approvals/link/{token}:
+    get:
+      tags: [Approvals]
+      operationId: getApprovalsLinkByToken
+      summary: "The customer's view through a one-time link (no account): work summary and customer-visible evidence"
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { description: Too many requests. }
+  /approvals/link/{token}/decision:
+    post:
+      tags: [Approvals]
+      operationId: postApprovalsLinkByTokenDecision
+      summary: "The customer's decision through the link; returns a receipt. The link works once."
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { description: Too many requests. }
+  /quotes:
+    get:
+      tags: [Finance]
+      operationId: getQuotes
+      summary: 'List quotes (quote.read or quote.create)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Finance]
+      operationId: postQuotes
+      summary: 'Create a quote from lines: quantity, unit price, discount %, tax % (quote.create)'
+      description: 'Totals are exact decimals rounded per line to the currency minor unit.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /quotes/{id}:
+    get:
+      tags: [Finance]
+      operationId: getQuotesById
+      summary: 'One quote with lines and totals'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Finance]
+      operationId: patchQuotesById
+      summary: 'Change a draft quote (quote.create)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quotes/{id}/send:
+    post:
+      tags: [Finance]
+      operationId: postQuotesByIdSend
+      summary: 'Mark sent and email the customer (quote.create)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quotes/{id}/accept:
+    post:
+      tags: [Finance]
+      operationId: postQuotesByIdAccept
+      summary: "Record the customer's acceptance (quote.create)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quotes/{id}/reject:
+    post:
+      tags: [Finance]
+      operationId: postQuotesByIdReject
+      summary: "Record the customer's rejection (quote.create)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /quotes/{id}/convert:
+    post:
+      tags: [Finance]
+      operationId: postQuotesByIdConvert
+      summary: 'Turn an accepted quote into a job (job.create) or an invoice (invoice.issue)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invoices:
+    get:
+      tags: [Finance]
+      operationId: getInvoices
+      summary: 'List invoices; status=OVERDUE finds unpaid invoices past due (invoice.read)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Finance]
+      operationId: postInvoices
+      summary: 'Create a draft invoice, optionally for a job (invoice.issue)'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /invoices/{id}:
+    get:
+      tags: [Finance]
+      operationId: getInvoicesById
+      summary: 'One invoice with lines, payments and balance'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Finance]
+      operationId: patchInvoicesById
+      summary: 'Change a draft invoice (invoice.issue); issued invoices never change'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invoices/{id}/issue:
+    post:
+      tags: [Finance]
+      operationId: postInvoicesByIdIssue
+      summary: 'Number, fix and email the invoice (invoice.issue, AC-10)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invoices/{id}/void:
+    post:
+      tags: [Finance]
+      operationId: postInvoicesByIdVoid
+      summary: 'Void an invoice with no payments, with a reason (invoice.issue)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invoices/{id}/payments:
+    post:
+      tags: [Finance]
+      operationId: postInvoicesByIdPayments
+      summary: 'Record a payment (payment.record, AC-10); partial payments update the balance exactly (AC-09)'
+      description: 'Never card numbers: card payments go through a provider hosted checkout. Accepts an Idempotency-Key.'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /invoices/{id}/payments/{paymentId}/reverse:
+    post:
+      tags: [Finance]
+      operationId: postInvoicesByIdPaymentsByPaymentIdReverse
+      summary: 'Reverse a mistaken payment, with a reason (payment.record)'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: paymentId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /tax-rates:
+    get:
+      tags: [Finance]
+      operationId: getTaxRates
+      summary: 'Tax rates by country, versioned by validity dates'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Finance]
+      operationId: postTaxRates
+      summary: 'Add a tax rate; a new rate for the same name closes the previous one (invoice.issue)'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /expenses:
+    get:
+      tags: [Finance]
+      operationId: getExpenses
+      summary: 'Expenses: all for approvers, own for others'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Finance]
+      operationId: postExpenses
+      summary: 'Submit an expense, optionally for a job (expense.create)'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /expenses/{id}/decision:
+    post:
+      tags: [Finance]
+      operationId: postExpensesByIdDecision
+      summary: 'Approve or reject (expense.approve); never your own'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /reports/overview:
+    get:
+      tags: [Reports]
+      operationId: getReportsOverview
+      summary: 'Dashboard numbers: pipeline, jobs today, overdue, pending approvals, receivables'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+  /reports/operations:
+    get:
+      tags: [Reports]
+      operationId: getReportsOperations
+      summary: 'Jobs by status, completion time, overdue, rework, workload (report.read; format=csv needs report.export)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /reports/quality:
+    get:
+      tags: [Reports]
+      operationId: getReportsQuality
+      summary: 'Approval outcomes, rejection reasons, missing evidence (report.read)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /reports/financial:
+    get:
+      tags: [Reports]
+      operationId: getReportsFinancial
+      summary: 'Quoted, invoiced, collected, outstanding, expenses, job margin (report.read + finance)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /reports/receivables:
+    get:
+      tags: [Reports]
+      operationId: getReportsReceivables
+      summary: 'What customers owe, by age (report.read + finance)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /integrations:
+    get:
+      tags: [Integrations]
+      operationId: getIntegrations
+      summary: 'The catalogue with each connection status; secrets are never returned (company.update)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /integrations/{provider}:
+    put:
+      tags: [Integrations]
+      operationId: putIntegrationsByProvider
+      summary: 'Connect or update a provider; secrets are stored encrypted (company.update)'
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /integrations/{provider}/disconnect:
+    post:
+      tags: [Integrations]
+      operationId: postIntegrationsByProviderDisconnect
+      summary: 'Disconnect and delete stored secrets (company.update)'
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /integrations/webhooks/{provider}/{tenantId}:
+    post:
+      tags: [Integrations]
+      operationId: postIntegrationsWebhooksByProviderByTenantId
+      summary: 'Signed provider events (x-workproof-signature, x-workproof-timestamp)'
+      description: 'HMAC-SHA256 over timestamp + raw body with the company webhook secret, 5-minute replay window. Each event id is processed once (AC-13); failures are retried with backoff, then dead-lettered and reported.'
+      parameters:
+        - { name: provider, in: path, required: true, schema: { type: string } }
+        - { name: tenantId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /ai/report-summary:
+    post:
+      tags: [AI]
+      operationId: postAiReportSummary
+      summary: 'A draft summary of a period, labelled AI-generated, from figures only (report.read)'
+      description: 'Off until the company connects an AI key. The model sees only aggregate figures; every call is logged without content.'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /company/subscription:
+    get:
+      tags: [Company]
+      operationId: getCompanySubscription
+      summary: "The company's plan, status, modules, limits and usage (company.read)"
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /company/features:
+    get:
+      tags: [Company]
+      operationId: getCompanyFeatures
+      summary: 'Feature switches turned on for the company'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+  /admin/overview:
+    get:
+      tags: [Platform]
+      operationId: getAdminOverview
+      summary: 'Companies, users and subscriptions at a glance (platform admin with two-step sign-in)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/tenants:
+    get:
+      tags: [Platform]
+      operationId: getAdminTenants
+      summary: 'Companies with plan and usage'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/tenants/{id}/suspend:
+    post:
+      tags: [Platform]
+      operationId: postAdminTenantsByIdSuspend
+      summary: 'Suspend a company with a reason; its people are signed out; recorded in both logs'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/tenants/{id}/reactivate:
+    post:
+      tags: [Platform]
+      operationId: postAdminTenantsByIdReactivate
+      summary: 'Reactivate a company with a reason'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/tenants/{id}/subscription:
+    put:
+      tags: [Platform]
+      operationId: putAdminTenantsByIdSubscription
+      summary: "Set a company's plan and subscription status"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/tenants/{id}/support-view:
+    get:
+      tags: [Platform]
+      operationId: getAdminTenantsByIdSupportView
+      summary: "Read-only company summary; only with approved, unexpired support access; each use is logged in the company's own activity log"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/plans:
+    get:
+      tags: [Platform]
+      operationId: getAdminPlans
+      summary: 'Plans'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Platform]
+      operationId: postAdminPlans
+      summary: 'Create a plan: price, limits, modules'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/plans/{id}:
+    put:
+      tags: [Platform]
+      operationId: putAdminPlansById
+      summary: 'Change a plan'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/feature-flags:
+    get:
+      tags: [Platform]
+      operationId: getAdminFeatureFlags
+      summary: 'Feature switches'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/feature-flags/{key}:
+    put:
+      tags: [Platform]
+      operationId: putAdminFeatureFlagsByKey
+      summary: 'Turn a feature on for everyone or for chosen companies'
+      parameters:
+        - { name: key, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /admin/support-access:
+    get:
+      tags: [Platform]
+      operationId: getAdminSupportAccess
+      summary: 'Support access requests'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Platform]
+      operationId: postAdminSupportAccess
+      summary: 'Ask for time-limited access to one company, with a reason'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/support-access/{id}/decision:
+    post:
+      tags: [Platform]
+      operationId: postAdminSupportAccessByIdDecision
+      summary: 'Approve or reject; a second admin, never the requester'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /admin/support-access/{id}/revoke:
+    post:
+      tags: [Platform]
+      operationId: postAdminSupportAccessByIdRevoke
+      summary: 'End access early'
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/audit:
+    get:
+      tags: [Platform]
+      operationId: getAdminAudit
+      summary: 'What platform staff did (append-only)'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     sessionCookie:

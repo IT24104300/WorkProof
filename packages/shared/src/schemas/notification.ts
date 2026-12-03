@@ -9,7 +9,8 @@ export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
  * Events people can be notified about, who gets them and the default channels.
  * People can switch a channel off for themselves in their notification settings.
  * Push needs a provider (open decision, spec §25); approvals, invoices and
- * payments are added with F11 and F12.
+ * payments are added with F11 and F12. Customers are not users: they get emails
+ * with secure links (approval requested, invoice issued, payment receipt).
  */
 export const NOTIFICATION_EVENTS = {
   'job.assigned': { recipients: 'assignee', defaults: ['IN_APP', 'EMAIL'] },
@@ -18,6 +19,13 @@ export const NOTIFICATION_EVENTS = {
   'job.submitted': { recipients: 'supervisors and managers', defaults: ['IN_APP', 'EMAIL'] },
   'job.rework_required': { recipients: 'assignees and managers', defaults: ['IN_APP'] },
   'job.issue_reported': { recipients: 'supervisors and managers', defaults: ['IN_APP', 'EMAIL'] },
+  'approval.requested': {
+    recipients: 'supervisors (customers get a secure link)',
+    defaults: ['IN_APP', 'EMAIL'],
+  },
+  'approval.clarification_requested': { recipients: 'managers', defaults: ['IN_APP', 'EMAIL'] },
+  'payment.recorded': { recipients: 'finance', defaults: ['IN_APP'] },
+  'integration.failed': { recipients: 'company admins', defaults: ['IN_APP', 'EMAIL'] },
 } as const satisfies Record<
   string,
   { recipients: string; defaults: readonly NotificationChannel[] }

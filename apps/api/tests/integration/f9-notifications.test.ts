@@ -48,7 +48,7 @@ describe.skipIf(process.env.DB_TESTS !== '1')('F9 notifications', () => {
     await move(s.staff, job.id, 'IN_PROGRESS');
     await move(s.staff, job.id, 'SUBMITTED');
     const events = (await inbox(supervisor)).map((n) => n.eventType).sort();
-    expect(events).toEqual(['job.issue_reported', 'job.submitted']);
+    expect(events).toEqual(['approval.requested', 'job.issue_reported', 'job.submitted']);
     expect(
       sentEmails.some((m) => m.to === supervisor.email && m.text.includes('Water leak in lobby')),
     ).toBe(true);

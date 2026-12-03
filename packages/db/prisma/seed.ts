@@ -112,6 +112,60 @@ async function seedDemoTenant(roleIds: Map<SystemRoleKey, string>) {
   return { tenant, owner };
 }
 
+/**
+ * Plans (F16). Prices and limits are PILOT values: final tiers are an open
+ * decision (spec §25) and are changed by platform staff in /admin/plans.
+ */
+async function seedPlans() {
+  const all = ['dispatch', 'projects', 'evidence', 'approvals', 'finance', 'reports', 'portal'];
+  const plans = [
+    {
+      key: 'trial',
+      name: 'Trial',
+      priceMonthly: '0',
+      limits: { users: 10, jobsPerMonth: 200, storageGb: 5 },
+      modules: all,
+    },
+    {
+      key: 'starter',
+      name: 'Starter',
+      priceMonthly: '29',
+      limits: { users: 5, jobsPerMonth: 300, storageGb: 10 },
+      modules: ['evidence', 'approvals'],
+    },
+    {
+      key: 'growth',
+      name: 'Growth',
+      priceMonthly: '79',
+      limits: { users: 25, jobsPerMonth: 2000, storageGb: 100 },
+      modules: ['dispatch', 'evidence', 'approvals', 'finance', 'reports'],
+    },
+    {
+      key: 'pro',
+      name: 'Pro',
+      priceMonthly: '199',
+      limits: { users: null, jobsPerMonth: null, storageGb: 500 },
+      modules: all,
+    },
+  ];
+  for (const p of plans) {
+    await prisma.plan.upsert({
+      where: { key: p.key },
+      update: {},
+      create: { ...p, currency: 'USD' },
+    });
+  }
+  await prisma.featureFlag.upsert({
+    where: { key: 'ai.report_summary' },
+    update: {},
+    create: {
+      key: 'ai.report_summary',
+      description: 'AI-written draft summary on the reports page',
+      enabled: false,
+    },
+  });
+}
+
 async function main() {
   // Spec §11: demo data and the known demo password must never reach real environments.
   const appEnv = process.env.APP_ENV ?? 'local';
@@ -122,6 +176,7 @@ async function main() {
   const permissionIds = await seedPermissions();
   const roleIds = await seedSystemRoles(permissionIds);
   const { tenant, owner } = await seedDemoTenant(roleIds);
+  await seedPlans();
 
   console.warn(
     `Seeded ${permissionIds.size} permissions, ${roleIds.size} system roles, tenant "${tenant.name}".\n` +

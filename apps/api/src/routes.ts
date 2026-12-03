@@ -1,4 +1,11 @@
 import { Router } from 'express';
+import { approvalsRouter } from './modules/approvals/approvals.routes';
+import { expensesRouter } from './modules/expenses/expenses.routes';
+import { integrationsRouter } from './modules/integrations/integrations.routes';
+import { invoicesRouter, taxRatesRouter } from './modules/invoices/invoices.routes';
+import { adminRouter, aiRouter } from './modules/platform/platform.routes';
+import { quotesRouter } from './modules/quotes/quotes.routes';
+import { reportsRouter } from './modules/reports/reports.routes';
 import { activityRouter } from './modules/audit/audit.routes';
 import { authRouter } from './modules/auth/auth.routes';
 import { checklistsRouter, jobTypesRouter } from './modules/checklists/checklists.routes';
@@ -35,6 +42,15 @@ export const MOUNTED: Readonly<Record<string, Router>> = {
   '/scheduling': schedulingRouter,
   '/notifications': notificationsRouter,
   '/storage': storageRouter,
+  '/approvals': approvalsRouter,
+  '/quotes': quotesRouter,
+  '/invoices': invoicesRouter,
+  '/tax-rates': taxRatesRouter,
+  '/expenses': expensesRouter,
+  '/reports': reportsRouter,
+  '/integrations': integrationsRouter,
+  '/ai': aiRouter,
+  '/admin': adminRouter,
 };
 
 export const apiRouter = Router();

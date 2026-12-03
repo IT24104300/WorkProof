@@ -1,2 +1,305 @@
-// TODO
-export {};
+import { Prisma, prisma, withTenant } from '@workproof/db';
+import {
+  INTEGRATIONS,
+  INTEGRATION_KEYS,
+  paymentWebhookSchema,
+  type IntegrationKey,
+} from '@workproof/shared';
+import { AppError } from '../../common/errors/app-error';
+import { recordActivity } from '../../common/events/activity';
+import { logger } from '../../common/logger';
+import { activeMembersWith } from '../../common/members';
+import { makeCipher } from '../../common/security/encryption';
+import { verifyWebhookSignature } from '../../common/security/webhook-signature';
+import { env } from '../../config/env';
+import type { AuthContext } from '../../types/express';
+import { recordWebhookPayment } from '../invoices/invoices.service';
+import { deliverEmails, queueNotifications } from '../notifications/notifications.service';
+
+/**
+ * F14 integrations (spec §15): per-company connections to outside services.
+ * Secrets are sealed with AES-256-GCM and never returned to any browser; the
+ * company sees only which fields are set, the status, last sync and last error.
+ */
+
+type Ctx = { auth: AuthContext; requestId: string };
+const cipher = () => makeCipher(env.SESSION_SECRET, 'integration-credentials');
+const MAX_ATTEMPTS = 5;
+
+export function isProvider(p: string): p is IntegrationKey {
+  return (INTEGRATION_KEYS as string[]).includes(p);
+}
+
+function seal(values: Record<string, string>) {
+  return cipher().encrypt(JSON.stringify(values));
+}
+function unseal(sealed: string | null): Record<string, string> {
+  if (!sealed) return {};
+  try {
+    return JSON.parse(cipher().decrypt(sealed)) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
+export async function list(auth: AuthContext) {
+  const rows = await withTenant(auth.tenantId, (tx) =>
+    tx.integration.findMany({ where: { tenantId: auth.tenantId } }),
+  );
+  return INTEGRATION_KEYS.map((key) => {
+    const def = INTEGRATIONS[key];
+    const row = rows.find((r) => r.provider === key);
+    const secrets = unseal(row?.credentials ?? null);
+    const settings = (row?.settings ?? {}) as Record<string, string>;
+    return {
+      provider: key,
+      category: def.category,
+      ready: def.ready,
+      status: row?.status ?? 'DISCONNECTED',
+      fields: def.fields.map((f) => ({
+        key: f.key,
+        secret: f.secret,
+        // Secrets: only whether one is stored. Never the value.
+        ...(f.secret ? { isSet: !!secrets[f.key] } : { value: settings[f.key] ?? null }),
+      })),
+      lastSyncAt: row?.lastSyncAt?.toISOString() ?? null,
+      lastError: row?.lastError ?? null,
+      lastErrorAt: row?.lastErrorAt?.toISOString() ?? null,
+      connectedAt: row?.connectedAt?.toISOString() ?? null,
+    };
+  });
+}
+
+/** Connect or update: secret fields left empty keep their stored value. */
+export async function connect(ctx: Ctx, provider: IntegrationKey, values: Record<string, string>) {
+  const { auth } = ctx;
+  const def = INTEGRATIONS[provider];
+  await withTenant(auth.tenantId, async (tx) => {
+    const row = await tx.integration.findUnique({
+      where: { tenantId_provider: { tenantId: auth.tenantId, provider } },
+    });
+    const secrets = unseal(row?.credentials ?? null);
+    const settings: Record<string, string> = {};
+    for (const f of def.fields) {
+      const v = values[f.key]?.trim();
+      if (f.secret) {
+        if (v) secrets[f.key] = v;
+        if (!secrets[f.key]) {
+          throw new AppError('VALIDATION_ERROR', 'Fill in every field.', [
+            { field: f.key, issue: 'required' },
+          ]);
+        }
+      } else {
+        settings[f.key] = v ?? '';
+      }
+    }
+    const data = {
+      status: 'CONNECTED' as const,
+      credentials: seal(secrets),
+      settings,
+      lastError: null,
+      lastErrorAt: null,
+      connectedBy: auth.userId,
+      connectedAt: new Date(),
+      disconnectedAt: null,
+    };
+    await tx.integration.upsert({
+      where: { tenantId_provider: { tenantId: auth.tenantId, provider } },
+      update: data,
+      create: { tenantId: auth.tenantId, provider, ...data },
+    });
+    await recordActivity(tx, {
+      tenantId: auth.tenantId,
+      actorId: auth.userId,
+      entityType: 'integration',
+      entityId: row?.id ?? auth.tenantId,
+      action: 'integration.connected',
+      metadata: { provider, fields: def.fields.map((f) => f.key) },
+      requestId: ctx.requestId,
+    });
+  });
+  return list(auth);
+}
+
+/** Disconnect: the stored secrets are deleted (tokens revoked on our side). */
+export async function disconnect(ctx: Ctx, provider: IntegrationKey) {
+  const { auth } = ctx;
+  await withTenant(auth.tenantId, async (tx) => {
+    const row = await tx.integration.findUnique({
+      where: { tenantId_provider: { tenantId: auth.tenantId, provider } },
+    });
+    if (!row || row.status === 'DISCONNECTED') return;
+    await tx.integration.update({
+      where: { id: row.id },
+      data: { status: 'DISCONNECTED', credentials: null, disconnectedAt: new Date() },
+    });
+    await recordActivity(tx, {
+      tenantId: auth.tenantId,
+      actorId: auth.userId,
+      entityType: 'integration',
+      entityId: row.id,
+      action: 'integration.disconnected',
+      metadata: { provider },
+      requestId: ctx.requestId,
+    });
+  });
+  return list(auth);
+}
+
+/** A connected integration's secrets, for server-side use only. */
+export async function secretsFor(tenantId: string, provider: IntegrationKey) {
+  const row = await withTenant(tenantId, (tx) =>
+    tx.integration.findUnique({ where: { tenantId_provider: { tenantId, provider } } }),
+  );
+  if (!row || row.status === 'DISCONNECTED') return null;
+  return { secrets: unseal(row.credentials), settings: row.settings as Record<string, string> };
+}
+
+/** Marks a connection as failing and tells the company's admins (spec §17 integration failure). */
+export async function reportFailure(tenantId: string, provider: string, message: string) {
+  const ids = await withTenant(tenantId, async (tx) => {
+    await tx.integration.updateMany({
+      where: { tenantId, provider },
+      data: { status: 'ERROR', lastError: message.slice(0, 500), lastErrorAt: new Date() },
+    });
+    return queueNotifications(tx, {
+      tenantId,
+      eventType: 'integration.failed',
+      userIds: await activeMembersWith(tenantId, ['company.update'], null, tx),
+      payload: { title: provider, reason: message.slice(0, 300) },
+      dedupeKey: `integration.failed:${provider}:${new Date().toISOString().slice(0, 13)}`,
+    });
+  });
+  await deliverEmails(tenantId, ids);
+}
+
+// ---------------------------------------------------------------------------
+// Incoming events (webhooks): signature, replay window, once-only processing
+// ---------------------------------------------------------------------------
+
+/** Runs one event. Each handler opens its own tenant transaction. */
+async function handleEvent(tenantId: string, provider: string, payload: unknown) {
+  if (provider === 'payments') {
+    const e = paymentWebhookSchema.parse(payload);
+    return recordWebhookPayment(tenantId, e);
+  }
+  throw new AppError('VALIDATION_ERROR', `Events from ${provider} are not handled yet.`);
+}
+
+/**
+ * POST /integrations/webhooks/:provider/:tenantId. The signature (HMAC-SHA256 of
+ * timestamp + raw body, with the company's webhook secret) and a 5-minute
+ * timestamp window are checked first. Each event id is stored once; a repeated
+ * delivery is acknowledged and ignored (AC-13).
+ */
+export async function receiveWebhook(input: {
+  provider: string;
+  tenantId: string;
+  rawBody: Buffer | undefined;
+  body: unknown;
+  signature?: string;
+  timestamp?: string;
+}) {
+  if (!isProvider(input.provider)) throw AppError.notFound();
+  const tenant = await prisma.tenant.findUnique({
+    where: { id: input.tenantId },
+    select: { id: true },
+  });
+  if (!tenant) throw AppError.notFound();
+  const conn = await secretsFor(input.tenantId, input.provider);
+  const secret = conn?.secrets.webhookSecret;
+  if (!secret || !input.rawBody) throw new AppError('FORBIDDEN', 'Webhook not accepted.');
+  const check = verifyWebhookSignature({
+    rawBody: input.rawBody,
+    signature: input.signature,
+    timestamp: input.timestamp,
+    secret,
+  });
+  if (!check.ok) {
+    logger.warn(
+      { provider: input.provider, tenantId: input.tenantId, reason: check.reason },
+      'webhook rejected',
+    );
+    throw new AppError('FORBIDDEN', 'Webhook not accepted.');
+  }
+  const body = input.body as { eventId?: unknown; type?: unknown };
+  const eventId = typeof body.eventId === 'string' ? body.eventId.slice(0, 200) : null;
+  const eventType = typeof body.type === 'string' ? body.type.slice(0, 100) : 'unknown';
+  if (!eventId) throw new AppError('VALIDATION_ERROR', 'The event has no id.');
+
+  const event = await withTenant(input.tenantId, async (tx) => {
+    try {
+      return await tx.integrationEvent.create({
+        data: {
+          tenantId: input.tenantId,
+          provider: input.provider,
+          eventId,
+          eventType,
+          payload: input.body as Prisma.InputJsonValue,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+      throw err;
+    }
+  });
+  if (!event) return { received: true, duplicate: true };
+  await runEvent(event.id, input.tenantId);
+  return { received: true, duplicate: false };
+}
+
+/** Processes one stored event; failures are retried with a growing wait, then dead-lettered. */
+export async function runEvent(eventId: string, tenantId: string) {
+  const event = await withTenant(tenantId, (tx) =>
+    tx.integrationEvent.findUnique({ where: { id: eventId } }),
+  );
+  if (!event || event.status === 'PROCESSED' || event.status === 'DEAD') return;
+  try {
+    await handleEvent(tenantId, event.provider, event.payload);
+    await withTenant(tenantId, (tx) =>
+      tx.integrationEvent.update({
+        where: { id: event.id },
+        data: {
+          status: 'PROCESSED',
+          processedAt: new Date(),
+          attempts: { increment: 1 },
+          lastError: null,
+        },
+      }),
+    );
+    await withTenant(tenantId, (tx) =>
+      tx.integration.updateMany({
+        where: { tenantId, provider: event.provider },
+        data: { lastSyncAt: new Date() },
+      }),
+    );
+  } catch (err) {
+    const attempts = event.attempts + 1;
+    const message = err instanceof Error ? err.message : String(err);
+    const dead = attempts >= MAX_ATTEMPTS || err instanceof AppError;
+    await withTenant(tenantId, (tx) =>
+      tx.integrationEvent.update({
+        where: { id: event.id },
+        data: {
+          status: dead ? 'DEAD' : 'FAILED',
+          attempts,
+          lastError: message.slice(0, 500),
+          nextAttempt: dead ? null : new Date(Date.now() + 2 ** attempts * 60_000),
+        },
+      }),
+    );
+    if (dead) await reportFailure(tenantId, event.provider, message);
+  }
+}
+
+/** The sweep's retry pass for failed events whose wait is over. */
+export async function retryEvents(tenantId: string) {
+  const due = await withTenant(tenantId, (tx) =>
+    tx.integrationEvent.findMany({
+      where: { status: 'FAILED', nextAttempt: { lte: new Date() } },
+      select: { id: true },
+      take: 50,
+    }),
+  );
+  for (const e of due) await runEvent(e.id, tenantId);
+}

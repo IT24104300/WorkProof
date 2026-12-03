@@ -44,6 +44,8 @@ const envSchema = z.object({
   PRIVACY_VERSION: z.string().default('2026-11-01'),
   SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(14),
   OPENAI_API_KEY: z.string().optional(),
+  /** "openai" calls the real service with the company's own key; "mock" is for development and tests. */
+  AI_PROVIDER: z.enum(['openai', 'mock']).default('openai'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
 });
 
@@ -60,6 +62,11 @@ function loadEnv(): Env {
   // spec §14 breached-password controls: on by default in staging and production.
   if (!process.env.BREACHED_PASSWORD_CHECK && ['staging', 'production'].includes(data.APP_ENV)) {
     data.BREACHED_PASSWORD_CHECK = 'hibp';
+  }
+  if (data.AI_PROVIDER === 'mock' && ['staging', 'production'].includes(data.APP_ENV)) {
+    throw new Error(
+      'Invalid environment variables:\n  - AI_PROVIDER: mock is for development only',
+    );
   }
   if (data.STORAGE_DRIVER === 'local' && ['staging', 'production'].includes(data.APP_ENV)) {
     throw new Error(
