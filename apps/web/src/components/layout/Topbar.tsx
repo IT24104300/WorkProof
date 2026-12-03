@@ -29,7 +29,7 @@ export async function Topbar({ surface, access }: { surface: Surface; access: Ac
       : 0;
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
+    <header className="sticky top-0 z-30 flex h-14 print:hidden items-center gap-3 border-b bg-background/95 px-4 backdrop-blur">
       <div className="md:hidden">
         <Logo href={home} />
       </div>

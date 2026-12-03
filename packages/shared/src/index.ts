@@ -17,3 +17,6 @@ export * from './schemas/job';
 export * from './schemas/checklist';
 export * from './schemas/evidence';
 export * from './schemas/notification';
+export * from './schemas/approval';
+export * from './schemas/finance';
+export * from './schemas/platform';

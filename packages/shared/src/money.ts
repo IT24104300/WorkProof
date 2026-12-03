@@ -45,3 +45,65 @@ export function lineTotal(
 export function isValidCurrency(code: string): boolean {
   return /^[A-Z]{3}$/.test(code);
 }
+
+export interface LineAmounts {
+  subtotal: string;
+  discount: string;
+  tax: string;
+  total: string;
+}
+
+/**
+ * One quote or invoice line: quantity x unit price, less a percentage discount,
+ * plus tax on what remains. Each part is rounded to the currency's minor unit,
+ * so the document totals below always add up exactly (AC-09).
+ */
+export function documentLine(
+  line: {
+    quantity: MoneyInput;
+    unitPrice: MoneyInput;
+    discountPercent?: MoneyInput;
+    taxRate?: MoneyInput;
+  },
+  decimals = 2,
+): LineAmounts {
+  const subtotal = roundMoney(new D(line.quantity).times(line.unitPrice), decimals);
+  const discount = roundMoney(
+    new D(subtotal).times(line.discountPercent ?? 0).dividedBy(100),
+    decimals,
+  );
+  const taxable = new D(subtotal).minus(discount);
+  const tax = roundMoney(taxable.times(line.taxRate ?? 0).dividedBy(100), decimals);
+  return { subtotal, discount, tax, total: roundMoney(taxable.plus(tax), decimals) };
+}
+
+/** Totals of a document's lines: total = subtotal - discount + tax, to the cent. */
+export function documentTotals(lines: LineAmounts[], decimals = 2): LineAmounts {
+  return {
+    subtotal: sumMoney(
+      lines.map((l) => l.subtotal),
+      decimals,
+    ),
+    discount: sumMoney(
+      lines.map((l) => l.discount),
+      decimals,
+    ),
+    tax: sumMoney(
+      lines.map((l) => l.tax),
+      decimals,
+    ),
+    total: sumMoney(
+      lines.map((l) => l.total),
+      decimals,
+    ),
+  };
+}
+
+/** What is still owed: never below zero in display, exact in storage. */
+export function balanceDue(total: MoneyInput, paid: MoneyInput, decimals = 2) {
+  return roundMoney(new D(total).minus(paid), decimals);
+}
+
+export function compareMoney(a: MoneyInput, b: MoneyInput) {
+  return new D(a).comparedTo(b);
+}

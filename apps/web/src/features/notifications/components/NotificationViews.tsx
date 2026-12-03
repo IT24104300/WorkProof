@@ -59,6 +59,7 @@ export function NotificationList({
                 job,
                 name: p.actorName ?? t('someone'),
                 reason: p.reason ?? '',
+                title: p.title ?? '',
               })
             : n.eventType;
           return (
@@ -69,10 +70,10 @@ export function NotificationList({
             >
               <div className="flex items-start gap-3">
                 {!n.read && (
-                  <span
-                    className="mt-1.5 size-2 shrink-0 rounded-full bg-primary"
-                    aria-label={t('unread')}
-                  />
+                  <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary">
+                    {/* A plain span may not carry a label: the word is read instead. */}
+                    <span className="sr-only">{t('unread')}</span>
+                  </span>
                 )}
                 <div className="min-w-0 flex-1">
                   {p.jobId ? (

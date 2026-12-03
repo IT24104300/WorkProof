@@ -38,6 +38,8 @@ export interface SessionContext {
 declare global {
   namespace Express {
     interface Request {
+      /** The raw JSON body bytes, for webhook signature checks. */
+      rawBody?: Buffer;
       id: string;
       auth?: AuthContext;
       /** The signed-in user's session, set by authenticate(). */

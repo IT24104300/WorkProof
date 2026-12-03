@@ -1,7 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
+  approvalRequestSchema,
   assignmentSchema,
+  type ApprovalRequestInput,
   checklistAnswerSchema,
   createCommentSchema,
   createJobSchema,
@@ -28,6 +30,7 @@ import { authenticate } from '../../common/middleware/authenticate';
 import { requirePermission } from '../../common/middleware/require-permission';
 import { tenantContext } from '../../common/middleware/tenant-context';
 import { validate } from '../../common/middleware/validate';
+import * as approvals from '../approvals/approvals.service';
 import { evidenceRouter } from '../evidence/evidence.routes';
 import * as service from './jobs.service';
 
@@ -180,6 +183,49 @@ jobsRouter.put(
       await service.answer(ctx(req), p.id, p.itemId!, body<ChecklistAnswerInput>(req)),
     );
   },
+);
+
+// F11: submit for review, approval history, and the customer's approval link.
+jobsRouter.post(
+  '/:id/submit',
+  read,
+  validate({
+    params: id,
+    body: z.object({ overrideReason: z.string().trim().min(3).max(1000).optional() }),
+  }),
+  replaySafe,
+  async (req: Request, res: Response) =>
+    ok(
+      req,
+      res,
+      await service.submit(
+        ctx(req),
+        params(req).id,
+        (req.valid!.body as { overrideReason?: string }).overrideReason,
+      ),
+    ),
+);
+jobsRouter.get(
+  '/:id/approvals',
+  read,
+  validate({ params: id }),
+  async (req: Request, res: Response) =>
+    ok(req, res, await approvals.listForJob(req.auth!, params(req).id)),
+);
+jobsRouter.post(
+  '/:id/approvals',
+  requirePermission('approval.request'),
+  validate({ params: id, body: approvalRequestSchema }),
+  async (req: Request, res: Response) =>
+    created(
+      req,
+      res,
+      await approvals.requestCustomerApproval(
+        ctx(req),
+        params(req).id,
+        req.valid!.body as ApprovalRequestInput,
+      ),
+    ),
 );
 
 jobsRouter.use('/:id/evidence', evidenceRouter);

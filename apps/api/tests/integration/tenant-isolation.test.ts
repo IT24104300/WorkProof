@@ -40,6 +40,30 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
         assigneeIds: [staff.userId],
       })
     ).body.data;
+    const line = [{ description: 'A work', quantity: '1', unitPrice: '100' }];
+    const quote = (await a.post('/api/v1/quotes', { customerId: customer, lines: line })).body.data
+      .id;
+    const invoice = (await a.post('/api/v1/invoices', { customerId: customer, lines: line })).body
+      .data.id;
+    await a.post(`/api/v1/invoices/${invoice}/issue`, {});
+    const expense = (
+      await a.post('/api/v1/expenses', { category: 'FUEL', amount: '10', occurredAt: '2030-01-07' })
+    ).body.data.id;
+    // A job waiting for approval, so company A has an approval request.
+    const approvalJob = (
+      await a.post('/api/v1/jobs', {
+        customerId: customer,
+        title: 'A approval job',
+        approvalPolicy: 'SUPERVISOR',
+        assigneeIds: [staff.userId],
+        scheduledStart: '2030-01-08T03:30:00.000Z',
+        scheduledEnd: '2030-01-08T05:30:00.000Z',
+      })
+    ).body.data.id;
+    for (const to of ['ACCEPTED', 'IN_PROGRESS', 'SUBMITTED']) {
+      await staff.post(`/api/v1/jobs/${approvalJob}/transitions`, { to });
+    }
+    const approval = (await a.get(`/api/v1/jobs/${approvalJob}/approvals`)).body.data[0].id;
 
     // One of company A's audit records.
     const event = (await a.get(`/api/v1/activity?entityType=customer&entityId=${customer}`)).body
@@ -56,6 +80,10 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
       `/api/v1/customers/${customer}/activity`,
       `/api/v1/users/${staff.userId}/activity`,
       `/api/v1/activity/${event}`,
+      `/api/v1/quotes/${quote}`,
+      `/api/v1/invoices/${invoice}`,
+      `/api/v1/approvals/${approval}`,
+      `/api/v1/jobs/${approvalJob}/approvals`,
       `/api/v1/jobs/${job.id}`,
       `/api/v1/jobs/${job.id}/activity`,
       `/api/v1/jobs/${job.id}/comments`,
@@ -74,6 +102,46 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect((await b.post(`/api/v1/customers/${customer}/notes`, { body: 'x' })).status).toBe(404);
     expect((await b.post(`/api/v1/customers/${customer}/anonymize`)).status).toBe(404);
     expect((await b.post(`/api/v1/invitations/${invite}/revoke`)).status).toBe(404);
+    // Finance and approvals.
+    expect((await b.post(`/api/v1/quotes/${quote}/send`)).status).toBe(404);
+    expect(
+      (
+        await b.post(`/api/v1/invoices/${invoice}/payments`, {
+          amount: '1',
+          method: 'CASH',
+          paidAt: new Date().toISOString(),
+        })
+      ).status,
+    ).toBe(404);
+    expect((await b.post(`/api/v1/invoices/${invoice}/void`, { reason: 'Not yours' })).status).toBe(
+      404,
+    );
+    expect((await b.post(`/api/v1/expenses/${expense}/decision`, { approve: true })).status).toBe(
+      404,
+    );
+    expect(
+      (
+        await b.post(`/api/v1/approvals/${approval}/decision`, {
+          decision: 'approved',
+          requestVersion: 1,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await b.post(`/api/v1/approvals/${approval}/override`, {
+          decision: 'approved',
+          reason: 'Not yours',
+          requestVersion: 1,
+        })
+      ).status,
+    ).toBe(404);
+    expect((await b.post('/api/v1/quotes', { customerId: customer, lines: line })).status).toBe(
+      404,
+    );
+    expect((await b.post('/api/v1/invoices', { customerId: customer, lines: line })).status).toBe(
+      404,
+    );
     const bJob = (path: string, body: object = {}) => b.post(`/api/v1/jobs/${job.id}${path}`, body);
     expect((await bJob('/transitions', { to: 'CANCELLED', reason: 'Not yours' })).status).toBe(404);
     expect((await bJob('/assignments', { userIds: [], reason: 'Not yours' })).status).toBe(404);
@@ -116,6 +184,13 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect(await ids('/api/v1/jobs')).not.toContain(job.id);
     expect(await ids('/api/v1/job-types')).not.toContain(jobType);
     expect(await ids('/api/v1/checklists')).not.toContain(checklist);
+    expect(await ids('/api/v1/quotes')).not.toContain(quote);
+    expect(await ids('/api/v1/invoices')).not.toContain(invoice);
+    expect(await ids('/api/v1/expenses')).not.toContain(expense);
+    expect(await ids('/api/v1/approvals')).not.toContain(approval);
+    const receivables = (await b.get('/api/v1/reports/receivables?from=2030-01-01&to=2030-01-31'))
+      .body.data;
+    expect(receivables.total).toBe('0.00');
     expect(await ids('/api/v1/notifications')).toEqual([]);
     const cal = (
       await b.get('/api/v1/scheduling/calendar?from=2030-01-06T00:00:00Z&to=2030-01-08T00:00:00Z')
