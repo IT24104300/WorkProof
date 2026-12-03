@@ -8,11 +8,13 @@ export interface UploadPolicy {
   /** MIME type -> extensions allowed for it. */
   types: Readonly<Record<string, readonly string[]>>;
   maxBytes: number;
+  /** A different cap for some types, e.g. videos. */
+  maxBytesByType?: Readonly<Record<string, number>>;
 }
 
 const MB = 1024 * 1024;
 
-/** Photos and documents attached to jobs as evidence (F10). */
+/** Photos, short videos and documents attached to jobs as evidence (F10). */
 export const EVIDENCE_UPLOAD_POLICY: UploadPolicy = {
   types: {
     'image/jpeg': ['jpg', 'jpeg'],
@@ -20,8 +22,12 @@ export const EVIDENCE_UPLOAD_POLICY: UploadPolicy = {
     'image/webp': ['webp'],
     'image/heic': ['heic'],
     'application/pdf': ['pdf'],
+    'video/mp4': ['mp4'],
+    'video/quicktime': ['mov'],
+    'video/webm': ['webm'],
   },
   maxBytes: 25 * MB,
+  maxBytesByType: { 'video/mp4': 200 * MB, 'video/quicktime': 200 * MB, 'video/webm': 200 * MB },
 };
 
 /** Company logo and profile pictures. No SVG: it can carry scripts. */
@@ -55,6 +61,6 @@ export function checkUpload(file: UploadCandidate, policy: UploadPolicy): Upload
   if (!allowedExts.includes(ext)) return 'extension_mismatch';
 
   if (!Number.isInteger(file.sizeBytes) || file.sizeBytes <= 0) return 'empty';
-  if (file.sizeBytes > policy.maxBytes) return 'too_large';
+  if (file.sizeBytes > (policy.maxBytesByType?.[mime] ?? policy.maxBytes)) return 'too_large';
   return null;
 }

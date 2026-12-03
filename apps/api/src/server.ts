@@ -2,6 +2,7 @@ import { prisma } from '@workproof/db';
 import { createApp } from './app';
 import { logger } from './common/logger';
 import { env } from './config/env';
+import { startSweeps } from './modules/notifications/sweep';
 
 const server = createApp().listen(env.API_PORT, () => {
   logger.info(`API listening on http://localhost:${env.API_PORT}/api/v1`);
@@ -13,6 +14,9 @@ server.requestTimeout = 30_000;
 server.headersTimeout = 15_000;
 // Longer than a typical load balancer's idle timeout (60 s) to avoid 502s on reuse.
 server.keepAliveTimeout = 65_000;
+
+// Overdue-job notifications and email retries (spec §17).
+startSweeps();
 
 function shutdown(signal: string) {
   logger.info({ signal }, 'Shutting down');

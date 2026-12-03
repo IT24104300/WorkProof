@@ -13,3 +13,7 @@ export * from './schemas/company';
 export * from './schemas/user';
 export * from './schemas/customer';
 export * from './schemas/activity';
+export * from './schemas/job';
+export * from './schemas/checklist';
+export * from './schemas/evidence';
+export * from './schemas/notification';

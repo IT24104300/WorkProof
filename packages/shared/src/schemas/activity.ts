@@ -14,6 +14,9 @@ export const ACTIVITY_ENTITY_TYPES = [
   'role',
   'invitation',
   'customer',
+  'job',
+  'job_type',
+  'checklist',
 ] as const;
 
 const isoDate = z.iso.datetime({ offset: true });

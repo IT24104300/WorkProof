@@ -38,6 +38,16 @@ tags:
     description: Customer records, sites, contacts, notes, export and anonymisation (F3).
   - name: Activity
     description: Audit log and each record's activity timeline (F4). Append-only; mistakes get correction records.
+  - name: Jobs
+    description: Jobs, assignment, the status workflow, tasks, comments and checklist answers (F5, F6).
+  - name: Job setup
+    description: Job types and versioned checklist templates (F6).
+  - name: Scheduling
+    description: Calendar, dispatch board staff lanes and clash checks (F7).
+  - name: Evidence
+    description: Photo, video and document evidence with server receipt time and SHA-256 (F10).
+  - name: Notifications
+    description: The signed-in person's in-app messages and notification settings (F9).
   - name: Branches
     description: Company branches (F1).
 
@@ -1299,6 +1309,1125 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } }
                   meta: { $ref: '#/components/schemas/CursorMeta' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: 'List jobs the caller may see (job.read, or job.read_assigned for own jobs only)'
+      description: >-
+        AC-04: staff with only job.read_assigned see only jobs assigned to them; branch-limited managers see their branches.
+      parameters:
+        - {
+            name: q,
+            in: query,
+            description: 'Title, customer, address or job number (J-1001).',
+            schema: { type: string, maxLength: 100 },
+          }
+        - {
+            name: status,
+            in: query,
+            description: 'Comma-separated statuses.',
+            schema: { type: string },
+          }
+        - { name: customerId, in: query, schema: { type: string, format: uuid } }
+        - { name: assigneeId, in: query, schema: { type: string, format: uuid } }
+        - { name: mine, in: query, schema: { type: string, enum: [true, false] } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 'A page of jobs.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/JobSummary' } },
+                      meta: { $ref: '#/components/schemas/CursorMeta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Jobs]
+      operationId: createJob
+      summary: 'Create a job (job.create; job.assign to assign people)'
+      description: >-
+        Starts as DRAFT, SCHEDULED when a time is given, ASSIGNED when people are too. Schedule clashes and out-of-hours work return 409 unless overrideReason is given.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/JobInput' } } }
+      responses:
+        '201':
+          description: 'The new job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: 'One job, with the moves the caller may make'
+      responses:
+        '200':
+          description: 'The job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Jobs]
+      operationId: updateJob
+      summary: 'Edit or reschedule a job (job.update)'
+      description: >-
+        Rescheduling checks the assignees for clashes and tells them (job.schedule_changed).
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    description: 'Any of the JobInput fields except customerId, assigneeIds and tasks.',
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/assignments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Jobs]
+      operationId: setJobAssignees
+      summary: 'Set who works on the job (job.assign)'
+      description: >-
+        The list replaces the current assignees. Removing anyone needs a reason. New assignees are notified (job.assigned).
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [userIds],
+                    properties:
+                      {
+                        userIds: { type: array, items: { type: string, format: uuid } },
+                        reason: { type: string },
+                        overrideReason: { type: string },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/transitions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Jobs]
+      operationId: transitionJob
+      summary: 'Move the job to an allowed next status (spec §7)'
+      description: >-
+        Only explicit transitions, by the right person: staff accept, start, pause and submit their own jobs; reviewers approve or send back for rework; managers cancel (with a reason) and archive. Submitting checks required tasks, checklist and evidence (AC-07); a job.close holder may override with overrideReason. Accepts an Idempotency-Key for offline replays.
+      parameters:
+        - {
+            name: Idempotency-Key,
+            in: header,
+            required: false,
+            schema: { type: string, minLength: 8, maxLength: 255 },
+          }
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [to],
+                    properties:
+                      {
+                        to:
+                          {
+                            type: string,
+                            enum:
+                              [
+                                DRAFT,
+                                SCHEDULED,
+                                ASSIGNED,
+                                ACCEPTED,
+                                IN_PROGRESS,
+                                ON_HOLD,
+                                SUBMITTED,
+                                AWAITING_APPROVAL,
+                                REWORK_REQUIRED,
+                                COMPLETED,
+                                CANCELLED,
+                                ARCHIVED,
+                              ],
+                          },
+                        reason: { type: string },
+                        overrideReason: { type: string },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/activity:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Jobs]
+      operationId: getJobActivity
+      summary: "The job's activity timeline, including evidence events"
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 'Newest first.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/ActivityEvent' } },
+                      meta: { $ref: '#/components/schemas/CursorMeta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/tasks:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Jobs]
+      operationId: addJobTask
+      summary: 'Add a task (job.update)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [title],
+                    properties:
+                      { title: { type: string, maxLength: 200 }, required: { type: boolean } },
+                  },
+              },
+          }
+      responses:
+        '201':
+          description: 'The job with its tasks.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/tasks/{taskId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: taskId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Jobs]
+      operationId: updateJobTask
+      summary: 'Tick a task off (assigned staff while working) or edit it (job.update)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    properties:
+                      {
+                        title: { type: string },
+                        status: { type: string, enum: [OPEN, DONE] },
+                        required: { type: boolean },
+                        sortOrder: { type: integer },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The job.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Job' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/comments:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Jobs]
+      operationId: listJobComments
+      summary: 'Comments and reported problems, newest first'
+      responses:
+        '200':
+          description: 'The comments.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Jobs]
+      operationId: addJobComment
+      summary: 'Add a comment, or report a problem (kind ISSUE notifies supervisors)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [body],
+                    properties:
+                      {
+                        body: { type: string, maxLength: 4000 },
+                        kind: { type: string, enum: [COMMENT, ISSUE] },
+                      },
+                  },
+              },
+          }
+      responses:
+        '201':
+          description: 'The comments.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/checklist:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Jobs]
+      operationId: getJobChecklist
+      summary: "The job's checklist items with their answers"
+      responses:
+        '200':
+          description: 'Items and answers.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/checklist/{itemId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: itemId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      tags: [Jobs]
+      operationId: answerChecklistItem
+      summary: 'Answer one checklist item; the value must suit its type'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [response],
+                    properties:
+                      {
+                        response: { type: [boolean, number, string, 'null'] },
+                        note: { type: [string, 'null'] },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'Items and answers.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/evidence:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Evidence]
+      operationId: listEvidence
+      summary: 'Evidence on the job with short-lived view links (evidence.read)'
+      responses:
+        '200':
+          description: 'The files.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/Evidence' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/evidence/upload-url:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Evidence]
+      operationId: requestEvidenceUploadUrl
+      summary: 'Get a signed upload link for one file (evidence.upload)'
+      description: >-
+        Checks the type allowlist, extension and size first. The device capture time and source are stored as untrusted metadata.
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [fileName, mediaType, sizeBytes],
+                    properties:
+                      {
+                        fileName: { type: string },
+                        mediaType: { type: string },
+                        sizeBytes: { type: integer },
+                        evidenceType:
+                          { type: string, enum: [BEFORE, AFTER, PROGRESS, ISSUE, DOCUMENT, OTHER] },
+                        visibility: { type: string, enum: [INTERNAL, CUSTOMER_VISIBLE] },
+                        caption: { type: string },
+                        checklistItemId: { type: string, format: uuid },
+                        clientCapturedAt: { type: string, format: date-time },
+                        captureSource: { type: string, enum: [CAMERA, GALLERY, UNKNOWN] },
+                      },
+                  },
+              },
+          }
+      responses:
+        '201':
+          description: '{ evidenceId, upload: { url, method, headers, expiresAt } }'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/evidence/complete:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Evidence]
+      operationId: completeEvidenceUpload
+      summary: 'Confirm an upload: the server checks the real file type, hashes it and records receipt'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [evidenceId],
+                    properties: { evidenceId: { type: string, format: uuid } },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The confirmed evidence.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Evidence' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/evidence/{evidenceId}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Evidence]
+      operationId: updateEvidence
+      summary: 'Change visibility (job.update, audited) or caption (uploader or job.update)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    properties:
+                      {
+                        visibility: { type: string, enum: [INTERNAL, CUSTOMER_VISIBLE] },
+                        caption: { type: [string, 'null'] },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The evidence.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Evidence' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /jobs/{id}/evidence/{evidenceId}/deletion-request:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Evidence]
+      operationId: requestEvidenceDeletion
+      summary: 'Ask for a file to be deleted, with a reason (evidence.delete_request)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  { type: object, required: [reason], properties: { reason: { type: string } } },
+              },
+          }
+      responses:
+        '200':
+          description: 'The evidence.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/Evidence' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /jobs/{id}/evidence/{evidenceId}/deletion-decision:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: evidenceId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Evidence]
+      operationId: decideEvidenceDeletion
+      summary: 'Approve (soft delete; record and hash kept) or decline a deletion request (job.close)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [approve],
+                    properties: { approve: { type: boolean }, reason: { type: string } },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The remaining evidence.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/Evidence' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /storage/{token}:
+    parameters:
+      - { name: token, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Evidence]
+      operationId: uploadStoredFile
+      summary: 'Local storage driver only: upload the file a signed link was issued for'
+      description: >-
+        The token grants one upload of one file of one type until it expires. An existing file is never replaced (409). With the S3 driver uploads go to the bucket instead.
+      responses:
+        '200':
+          description: 'Stored.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Evidence]
+      operationId: downloadStoredFile
+      summary: 'Local storage driver only: view a file through a short-lived signed link'
+      responses:
+        '200':
+          description: The file, served with nosniff and a sandboxing CSP.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /job-types:
+    get:
+      tags: [Job setup]
+      operationId: listJobTypes
+      summary: 'Job types (job.create, job.read or checklist.manage)'
+      parameters:
+        - { name: includeInactive, in: query, schema: { type: string, enum: [true, false] } }
+      responses:
+        '200':
+          description: 'The job types.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/JobType' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Job setup]
+      operationId: createJobType
+      summary: 'Create a job type with its defaults, approval policy, checklist and evidence rules (checklist.manage)'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/JobTypeInput' } } }
+      responses:
+        '201':
+          description: 'The job type.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/JobType' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /job-types/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      tags: [Job setup]
+      operationId: updateJobType
+      summary: 'Edit or deactivate a job type (checklist.manage)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    description: 'Any JobTypeInput field, plus status ACTIVE | INACTIVE.',
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The job type.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/JobType' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /checklists:
+    get:
+      tags: [Job setup]
+      operationId: listChecklists
+      summary: 'Active checklist templates (newest version of each)'
+      responses:
+        '200':
+          description: 'The templates.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data:
+                        { type: array, items: { $ref: '#/components/schemas/ChecklistTemplate' } },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Job setup]
+      operationId: createChecklist
+      summary: 'Create a checklist template, version 1 (checklist.manage)'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistInput' } } }
+      responses:
+        '201':
+          description: 'The template.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/ChecklistTemplate' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /checklists/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Job setup]
+      operationId: getChecklist
+      summary: 'One template version with its items'
+      responses:
+        '200':
+          description: 'The template.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/ChecklistTemplate' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Job setup]
+      operationId: saveChecklistVersion
+      summary: 'Save the next version (checklist.manage); jobs keep the version they started with'
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChecklistInput' } } }
+      responses:
+        '201':
+          description: 'The new version.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { $ref: '#/components/schemas/ChecklistTemplate' },
+                      meta: { $ref: '#/components/schemas/Meta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /checklists/{id}/archive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Job setup]
+      operationId: archiveChecklist
+      summary: 'Stop using a checklist for new jobs (checklist.manage)'
+      responses:
+        '204':
+          description: Archived.
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /scheduling/calendar:
+    get:
+      tags: [Scheduling]
+      operationId: getCalendar
+      summary: 'Jobs scheduled in a window of up to 62 days, plus unscheduled drafts (job.read)'
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: userId, in: query, schema: { type: string, format: uuid } }
+        - { name: branchId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{ jobs: JobSummary[], unscheduled: JobSummary[] }'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /scheduling/staff:
+    get:
+      tags: [Scheduling]
+      operationId: getStaffLanes
+      summary: 'Staff who can take field work, with branch and scheduled workload in the window (job.read)'
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { name: branchId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: 'One lane per person.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /scheduling/check:
+    post:
+      tags: [Scheduling]
+      operationId: checkSchedule
+      summary: 'Dry run: clashes and out-of-hours warnings for a proposed assignment (job.assign or job.update)'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [userIds, scheduledStart, scheduledEnd],
+                    properties:
+                      {
+                        jobId: { type: string, format: uuid },
+                        userIds: { type: array, items: { type: string, format: uuid } },
+                        scheduledStart: { type: string, format: date-time },
+                        scheduledEnd: { type: string, format: date-time },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: '{ overlaps: [...], outsideHours: boolean }'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: "The caller's in-app notifications, newest first"
+      parameters:
+        - { name: unread, in: query, schema: { type: string, enum: [true, false] } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: 'A page of notifications.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties:
+                    {
+                      data: { type: array, items: { $ref: '#/components/schemas/Notification' } },
+                      meta: { $ref: '#/components/schemas/CursorMeta' },
+                    },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      operationId: countUnreadNotifications
+      summary: 'How many in-app notifications are unread'
+      responses:
+        '200':
+          description: '{ count }'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: readAllNotifications
+      summary: 'Mark every in-app notification read'
+      responses:
+        '200':
+          description: '{ marked }'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+
+  /notifications/preferences:
+    get:
+      tags: [Notifications]
+      operationId: getNotificationPreferences
+      summary: 'Every event and channel, on or off for the caller'
+      responses:
+        '200':
+          description: 'The settings.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+
+    put:
+      tags: [Notifications]
+      operationId: saveNotificationPreferences
+      summary: 'Turn events on or off per channel for the caller'
+      requestBody:
+        required: true
+        content:
+          {
+            application/json:
+              {
+                schema:
+                  {
+                    type: object,
+                    required: [preferences],
+                    properties:
+                      {
+                        preferences:
+                          {
+                            type: array,
+                            items:
+                              {
+                                type: object,
+                                properties:
+                                  {
+                                    eventType: { type: string },
+                                    channel: { type: string, enum: [IN_APP, EMAIL] },
+                                    enabled: { type: boolean },
+                                  },
+                              },
+                          },
+                      },
+                  },
+              },
+          }
+      responses:
+        '200':
+          description: 'The settings.'
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  properties: { data: {}, meta: { $ref: '#/components/schemas/Meta' } },
+                }
+        '400': { $ref: '#/components/responses/ValidationError' }
+  /notifications/{id}/read:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Notifications]
+      operationId: readNotification
+      summary: 'Mark one of the caller’s notifications read'
+      responses:
+        '204':
+          description: Marked read.
+        '404': { $ref: '#/components/responses/NotFound' }
 components:
   securitySchemes:
     sessionCookie:
@@ -1643,6 +2772,198 @@ components:
               reason: { type: [string, 'null'] }
               occurredAt: { type: string, format: date-time }
               actor: { $ref: '#/components/schemas/ActivityActor' }
+    JobSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, description: 'e.g. J-1001' }
+        title: { type: string }
+        status:
+          {
+            type: string,
+            enum:
+              [
+                DRAFT,
+                SCHEDULED,
+                ASSIGNED,
+                ACCEPTED,
+                IN_PROGRESS,
+                ON_HOLD,
+                SUBMITTED,
+                AWAITING_APPROVAL,
+                REWORK_REQUIRED,
+                COMPLETED,
+                CANCELLED,
+                ARCHIVED,
+              ],
+          }
+        priority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+        customer: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        site: { type: [object, 'null'] }
+        jobType: { type: [object, 'null'] }
+        scheduledStart: { type: [string, 'null'], format: date-time }
+        scheduledEnd: { type: [string, 'null'], format: date-time }
+        assignees:
+          {
+            type: array,
+            items:
+              {
+                type: object,
+                properties:
+                  {
+                    userId: { type: string },
+                    name: { type: [string, 'null'] },
+                    status: { type: string },
+                  },
+              },
+          }
+        overdue: { type: boolean }
+    Job:
+      allOf:
+        - { $ref: '#/components/schemas/JobSummary' }
+        - type: object
+          properties:
+            description: { type: [string, 'null'] }
+            instructions: { type: [string, 'null'] }
+            materials: { type: [string, 'null'] }
+            billable: { type: boolean }
+            approvalPolicy: { type: string, enum: [NONE, SUPERVISOR, CUSTOMER, BOTH] }
+            requiredEvidence: { type: array, items: { type: object } }
+            statusReason: { type: [string, 'null'] }
+            tasks: { type: array, items: { type: object } }
+            checklist:
+              {
+                type: [object, 'null'],
+                description: '{ templateId, name, version, total, answered, requiredOpen }',
+              }
+            evidenceCount: { type: integer }
+            openRequirements:
+              {
+                type: array,
+                description: What still blocks submission (AC-07).,
+                items: { type: object },
+              }
+            allowedTransitions:
+              {
+                type: array,
+                description: The moves the caller may make now.,
+                items: { type: string },
+              }
+    JobInput:
+      type: object
+      required: [customerId, title]
+      properties:
+        customerId: { type: string, format: uuid }
+        siteId: { type: [string, 'null'], format: uuid }
+        jobTypeId: { type: [string, 'null'], format: uuid }
+        branchId: { type: [string, 'null'], format: uuid }
+        title: { type: string, maxLength: 200 }
+        description: { type: [string, 'null'] }
+        instructions: { type: [string, 'null'] }
+        materials: { type: [string, 'null'] }
+        priority: { type: string, description: 'LOW, NORMAL, HIGH or URGENT (any case).' }
+        scheduledStart: { type: [string, 'null'], format: date-time }
+        scheduledEnd: { type: [string, 'null'], format: date-time }
+        estimatedMinutes: { type: [integer, 'null'] }
+        billable: { type: boolean }
+        approvalRequired: { type: boolean }
+        approvalPolicy: { type: string, enum: [NONE, SUPERVISOR, CUSTOMER, BOTH] }
+        checklistTemplateId: { type: [string, 'null'], format: uuid }
+        requiredEvidence:
+          {
+            type: array,
+            items:
+              {
+                type: object,
+                properties:
+                  {
+                    type: { type: string, enum: [photo, video, document] },
+                    minimumCount: { type: integer },
+                    visibility: { type: string, enum: [internal, customer] },
+                  },
+              },
+          }
+        assigneeIds: { type: array, items: { type: string, format: uuid } }
+        tasks: { type: array, items: { type: string } }
+        overrideReason: { type: string, description: Accept schedule clashes or out-of-hours work. }
+    JobType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        defaultDurationMinutes: { type: [integer, 'null'] }
+        defaultPriority: { type: string }
+        billableDefault: { type: boolean }
+        approvalPolicy: { type: string, enum: [NONE, SUPERVISOR, CUSTOMER, BOTH] }
+        checklist: { type: [object, 'null'] }
+        requiredEvidence: { type: array, items: { type: object } }
+        status: { type: string, enum: [ACTIVE, INACTIVE] }
+    JobTypeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        description: { type: [string, 'null'] }
+        defaultDurationMinutes: { type: [integer, 'null'] }
+        defaultPriority: { type: string, enum: [LOW, NORMAL, HIGH, URGENT] }
+        billableDefault: { type: boolean }
+        approvalPolicy: { type: string, enum: [NONE, SUPERVISOR, CUSTOMER, BOTH] }
+        checklistTemplateId: { type: [string, 'null'], format: uuid }
+        requiredEvidence: { type: array, items: { type: object } }
+    ChecklistTemplate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        familyId: { type: string, format: uuid, description: Shared by every version. }
+        name: { type: string }
+        version: { type: integer }
+        active: { type: boolean }
+        items: { type: array, items: { type: object } }
+    ChecklistInput:
+      type: object
+      required: [name, items]
+      properties:
+        name: { type: string }
+        jobTypeId: { type: [string, 'null'], format: uuid }
+        items:
+          type: array
+          items:
+            type: object
+            required: [label]
+            properties:
+              section: { type: [string, 'null'] }
+              label: { type: string }
+              responseType: { type: string, enum: [CHECKBOX, YES_NO, TEXT, NUMBER, DATE, SELECT] }
+              required: { type: boolean }
+              evidenceRequired: { type: boolean }
+              options: { type: array, items: { type: string } }
+    Evidence:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fileName: { type: string }
+        mediaType: { type: string }
+        sizeBytes: { type: integer }
+        evidenceType: { type: string }
+        visibility: { type: string, enum: [INTERNAL, CUSTOMER_VISIBLE] }
+        caption: { type: [string, 'null'] }
+        receivedAt: { type: string, format: date-time, description: Trusted server receipt time. }
+        sha256Hash: { type: string, description: SHA-256 of the stored bytes. }
+        deviceReported:
+          {
+            type: object,
+            description: 'Untrusted: capture time and source as the device reported them.',
+          }
+        deletionRequest: { type: [object, 'null'] }
+        url: { type: [string, 'null'], description: Short-lived signed view link. }
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        eventType: { type: string }
+        payload: { type: object }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
     Money:
       type: object
       required: [amount, currency]

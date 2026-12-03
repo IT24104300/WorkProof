@@ -28,6 +28,12 @@ describe('job state machine', () => {
     expect(canTransition('REWORK_REQUIRED', 'IN_PROGRESS')).toBe(true);
   });
 
+  it('pauses and resumes work on site', () => {
+    expect(canTransition('IN_PROGRESS', 'ON_HOLD')).toBe(true);
+    expect(canTransition('ON_HOLD', 'IN_PROGRESS')).toBe(true);
+    expect(canTransition('ON_HOLD', 'SUBMITTED')).toBe(false);
+  });
+
   it('rejects skipping states and leaving terminal states', () => {
     expect(canTransition('DRAFT', 'COMPLETED')).toBe(false);
     expect(canTransition('COMPLETED', 'IN_PROGRESS')).toBe(false);

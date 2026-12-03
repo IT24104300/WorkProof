@@ -14,6 +14,7 @@ export function client() {
     get: (url: string) => agent.get(url),
     post: (url: string, body?: object) => agent.post(url).set('Origin', ORIGIN).send(body),
     patch: (url: string, body?: object) => agent.patch(url).set('Origin', ORIGIN).send(body),
+    put: (url: string, body?: object) => agent.put(url).set('Origin', ORIGIN).send(body),
   };
 }
 

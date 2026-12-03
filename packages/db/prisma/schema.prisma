@@ -50,15 +50,22 @@ model Tenant {
   /// e.g. "cleaning", "maintenance", "construction" (spec §6.1).
   businessCategory String?      @map("business_category")
   status           TenantStatus @default(ACTIVE)
+  /// Last job number handed out; the next job gets this + 1 (J-1001 first).
+  jobSequence      Int          @default(1000) @map("job_sequence")
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branches       Branch[]
-  memberships    Membership[]
-  roles          Role[]
-  invitations    Invitation[]
-  customers      Customer[]
-  activityEvents ActivityEvent[]
+  branches                Branch[]
+  memberships             Membership[]
+  roles                   Role[]
+  invitations             Invitation[]
+  customers               Customer[]
+  activityEvents          ActivityEvent[]
+  jobTypes                JobType[]
+  checklistTemplates      ChecklistTemplate[]
+  jobs                    Job[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
 
   @@map("tenants")
 }
@@ -162,6 +169,8 @@ model Branch {
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   memberships Membership[]
+
+  jobs Job[]
 
   @@index([tenantId, status])
   @@map("branches")
@@ -309,6 +318,7 @@ model Customer {
   sites    CustomerSite[]
   contacts CustomerContact[]
   notes    CustomerNote[]
+  jobs     Job[]
 
   @@index([tenantId, status, createdAt])
   @@index([tenantId, name])
@@ -330,6 +340,8 @@ model CustomerSite {
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  jobs Job[]
 
   @@index([tenantId, customerId])
   @@map("customer_sites")
@@ -375,25 +387,25 @@ model CustomerNote {
 
 /// Append-only. Written by every service in the same transaction as the change.
 model ActivityEvent {
-  id         String   @id @default(uuid()) @db.Uuid
-  tenantId   String   @map("tenant_id") @db.Uuid
-  actorId    String?  @map("actor_id") @db.Uuid
-  entityType String   @map("entity_type")
-  entityId   String   @map("entity_id") @db.Uuid
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  actorId         String?  @map("actor_id") @db.Uuid
+  entityType      String   @map("entity_type")
+  entityId        String   @map("entity_id") @db.Uuid
   /// resource.verb, past tense, e.g. "job.submitted"
-  action     String
-  beforeJson Json?    @map("before_json")
-  afterJson  Json?    @map("after_json")
-  requestId  String?  @map("request_id")
-  occurredAt DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  action          String
+  beforeJson      Json?    @map("before_json")
+  afterJson       Json?    @map("after_json")
+  requestId       String?  @map("request_id")
+  occurredAt      DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
   /// Why the change was made, when the person gave one (suspensions, corrections, ...).
-  reason     String?
+  reason          String?
   /// Who or what made the change: user | system | platform | integration.
-  source     String   @default("user")
+  source          String   @default("user")
   /// Extra facts about the event that are not before/after values (counts, export sizes, ...).
-  metadata   Json?
+  metadata        Json?
   /// Set on a correction record: the earlier event it corrects. History is never rewritten.
-  correctsEventId String? @map("corrects_event_id") @db.Uuid
+  correctsEventId String?  @map("corrects_event_id") @db.Uuid
 
   tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   correctsEvent ActivityEvent?  @relation("ActivityCorrections", fields: [correctsEventId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -446,4 +458,395 @@ model IdempotencyKey {
   @@unique([scope, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+// ---------------------------------------------------------------------------
+// F6: job types and checklist templates (spec §9)
+// ---------------------------------------------------------------------------
+
+/// Who must approve finished work before a job counts as completed.
+enum ApprovalPolicy {
+  NONE
+  SUPERVISOR
+  CUSTOMER
+  BOTH
+}
+
+enum JobPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+/// A kind of job a company does ("Office clean", "AC service") with its defaults.
+/// One job engine for every industry: industries differ by their job types.
+model JobType {
+  id                     String         @id @default(uuid()) @db.Uuid
+  tenantId               String         @map("tenant_id") @db.Uuid
+  name                   String
+  description            String?
+  defaultDurationMinutes Int?           @map("default_duration_minutes")
+  defaultPriority        JobPriority    @default(NORMAL) @map("default_priority")
+  billableDefault        Boolean        @default(true) @map("billable_default")
+  approvalPolicy         ApprovalPolicy @default(NONE) @map("approval_policy")
+  /// The checklist family new jobs of this type use (its newest active version).
+  checklistFamilyId      String?        @map("checklist_family_id") @db.Uuid
+  /// [{ type: "photo" | "video" | "document", minimumCount, visibility }]
+  requiredEvidence       Json           @default("[]") @map("required_evidence")
+  status                 RecordStatus   @default(ACTIVE)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  jobs   Job[]
+
+  @@unique([tenantId, name])
+  @@map("job_types")
+}
+
+enum ChecklistResponseType {
+  CHECKBOX
+  YES_NO
+  TEXT
+  NUMBER
+  DATE
+  SELECT
+}
+
+/// A checklist template version. Templates are never edited in place: saving
+/// changes creates the next version, so jobs keep the exact list they were given.
+model ChecklistTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  /// Shared by every version of the same template.
+  familyId  String   @map("family_id") @db.Uuid
+  name      String
+  /// The job type this checklist is meant for, if any.
+  jobTypeId String?  @map("job_type_id") @db.Uuid
+  version   Int      @default(1)
+  active    Boolean  @default(true)
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  ChecklistItem[]
+  jobs   Job[]
+
+  @@unique([familyId, version])
+  @@index([tenantId, active])
+  @@map("checklist_templates")
+}
+
+model ChecklistItem {
+  id               String                @id @default(uuid()) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  templateId       String                @map("template_id") @db.Uuid
+  section          String?
+  label            String
+  responseType     ChecklistResponseType @default(CHECKBOX) @map("response_type")
+  required         Boolean               @default(true)
+  /// A photo must be attached to this item before the job can be submitted.
+  evidenceRequired Boolean               @default(false) @map("evidence_required")
+  /// Choices for SELECT items.
+  options          Json?
+  sortOrder        Int                   @default(0) @map("sort_order")
+
+  template  ChecklistTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  responses JobChecklistResponse[]
+
+  @@index([templateId, sortOrder])
+  @@map("checklist_items")
+}
+
+// ---------------------------------------------------------------------------
+// F5: jobs (spec §6.4, §7)
+// ---------------------------------------------------------------------------
+
+enum JobStatus {
+  DRAFT
+  SCHEDULED
+  ASSIGNED
+  ACCEPTED
+  IN_PROGRESS
+  ON_HOLD
+  SUBMITTED
+  AWAITING_APPROVAL
+  REWORK_REQUIRED
+  COMPLETED
+  CANCELLED
+  ARCHIVED
+}
+
+model Job {
+  id                  String         @id @default(uuid()) @db.Uuid
+  tenantId            String         @map("tenant_id") @db.Uuid
+  /// Shown as J-1001. Unique within the company.
+  jobNumber           Int            @map("job_number")
+  branchId            String?        @map("branch_id") @db.Uuid
+  customerId          String         @map("customer_id") @db.Uuid
+  siteId              String?        @map("site_id") @db.Uuid
+  jobTypeId           String?        @map("job_type_id") @db.Uuid
+  title               String
+  description         String?
+  /// What staff must know on site: gate codes, hazards, who to ask for.
+  instructions        String?
+  materials           String?
+  status              JobStatus      @default(DRAFT)
+  priority            JobPriority    @default(NORMAL)
+  scheduledStart      DateTime?      @map("scheduled_start") @db.Timestamptz(6)
+  scheduledEnd        DateTime?      @map("scheduled_end") @db.Timestamptz(6)
+  estimatedMinutes    Int?           @map("estimated_minutes")
+  billable            Boolean        @default(true)
+  approvalPolicy      ApprovalPolicy @default(NONE) @map("approval_policy")
+  /// The exact checklist version this job uses.
+  checklistTemplateId String?        @map("checklist_template_id") @db.Uuid
+  /// Copied from the job type when the job is created, then owned by the job.
+  requiredEvidence    Json           @default("[]") @map("required_evidence")
+  /// Why the job is on hold, cancelled or sent back for rework.
+  statusReason        String?        @map("status_reason")
+  createdBy           String?        @map("created_by") @db.Uuid
+  startedAt           DateTime?      @map("started_at") @db.Timestamptz(6)
+  submittedAt         DateTime?      @map("submitted_at") @db.Timestamptz(6)
+  completedAt         DateTime?      @map("completed_at") @db.Timestamptz(6)
+  cancelledAt         DateTime?      @map("cancelled_at") @db.Timestamptz(6)
+  overdueNotifiedAt   DateTime?      @map("overdue_notified_at") @db.Timestamptz(6)
+  createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customer    Customer               @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  site        CustomerSite?          @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  jobType     JobType?               @relation(fields: [jobTypeId], references: [id], onDelete: SetNull)
+  branch      Branch?                @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  checklist   ChecklistTemplate?     @relation(fields: [checklistTemplateId], references: [id], onDelete: Restrict)
+  assignments JobAssignment[]
+  tasks       JobTask[]
+  comments    JobComment[]
+  responses   JobChecklistResponse[]
+  evidence    EvidenceFile[]
+
+  @@unique([tenantId, jobNumber])
+  @@index([tenantId, status, scheduledStart])
+  @@index([tenantId, scheduledStart])
+  @@index([tenantId, customerId])
+  @@map("jobs")
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  ACCEPTED
+  REMOVED
+}
+
+model JobAssignment {
+  id               String           @id @default(uuid()) @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  jobId            String           @map("job_id") @db.Uuid
+  userId           String           @map("user_id") @db.Uuid
+  assignmentStatus AssignmentStatus @default(ASSIGNED) @map("assignment_status")
+  assignedAt       DateTime         @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  assignedBy       String?          @map("assigned_by") @db.Uuid
+  removedAt        DateTime?        @map("removed_at") @db.Timestamptz(6)
+  removedReason    String?          @map("removed_reason")
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, assignmentStatus])
+  @@index([jobId])
+  @@map("job_assignments")
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+model JobTask {
+  id          String     @id @default(uuid()) @db.Uuid
+  tenantId    String     @map("tenant_id") @db.Uuid
+  jobId       String     @map("job_id") @db.Uuid
+  title       String
+  status      TaskStatus @default(OPEN)
+  /// Required tasks must be done before the job can be submitted.
+  required    Boolean    @default(true)
+  sortOrder   Int        @default(0) @map("sort_order")
+  completedBy String?    @map("completed_by") @db.Uuid
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(6)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, sortOrder])
+  @@map("job_tasks")
+}
+
+enum CommentKind {
+  COMMENT
+  ISSUE
+}
+
+/// Comments and issues reported from site. Never edited once written.
+model JobComment {
+  id        String      @id @default(uuid()) @db.Uuid
+  tenantId  String      @map("tenant_id") @db.Uuid
+  jobId     String      @map("job_id") @db.Uuid
+  authorId  String?     @map("author_id") @db.Uuid
+  kind      CommentKind @default(COMMENT)
+  body      String
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId, createdAt])
+  @@map("job_comments")
+}
+
+model JobChecklistResponse {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  jobId       String   @map("job_id") @db.Uuid
+  itemId      String   @map("item_id") @db.Uuid
+  /// true/false, text, a number, a date or the chosen option, by item type.
+  response    Json
+  note        String?
+  completedBy String?  @map("completed_by") @db.Uuid
+  completedAt DateTime @default(now()) @map("completed_at") @db.Timestamptz(6)
+
+  job  Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  item ChecklistItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([jobId, itemId])
+  @@map("job_checklist_responses")
+}
+
+// ---------------------------------------------------------------------------
+// F10: evidence (spec §6.7, §8)
+// ---------------------------------------------------------------------------
+
+enum EvidenceType {
+  BEFORE
+  AFTER
+  PROGRESS
+  ISSUE
+  DOCUMENT
+  OTHER
+}
+
+enum EvidenceVisibility {
+  INTERNAL
+  CUSTOMER_VISIBLE
+}
+
+enum EvidenceStatus {
+  /// Upload URL issued, file not confirmed yet.
+  PENDING
+  /// File received, checked and hashed.
+  AVAILABLE
+  /// The stored file failed the checks (wrong type, size, missing).
+  REJECTED
+}
+
+/// What the browser reported about where the file came from. Untrusted.
+enum CaptureSource {
+  CAMERA
+  GALLERY
+  UNKNOWN
+}
+
+model EvidenceFile {
+  id                  String             @id @default(uuid()) @db.Uuid
+  tenantId            String             @map("tenant_id") @db.Uuid
+  jobId               String             @map("job_id") @db.Uuid
+  uploadedBy          String             @map("uploaded_by") @db.Uuid
+  /// Private storage key; never shown to users.
+  objectKey           String             @unique @map("object_key")
+  fileName            String             @map("file_name")
+  mediaType           String             @map("media_type")
+  sizeBytes           Int                @map("size_bytes")
+  /// SHA-256 of the stored bytes, computed by the server on receipt.
+  sha256Hash          String?            @map("sha256_hash")
+  status              EvidenceStatus     @default(PENDING)
+  /// Trusted: when the server received and checked the file.
+  receivedAt          DateTime?          @map("received_at") @db.Timestamptz(6)
+  /// Untrusted: the time the device says the photo was taken.
+  clientCapturedAt    DateTime?          @map("client_captured_at") @db.Timestamptz(6)
+  captureSource       CaptureSource      @default(UNKNOWN) @map("capture_source")
+  visibility          EvidenceVisibility @default(INTERNAL)
+  evidenceType        EvidenceType       @default(OTHER) @map("evidence_type")
+  caption             String?
+  checklistItemId     String?            @map("checklist_item_id") @db.Uuid
+  deletionRequestedAt DateTime?          @map("deletion_requested_at") @db.Timestamptz(6)
+  deletionRequestedBy String?            @map("deletion_requested_by") @db.Uuid
+  deletionReason      String?            @map("deletion_reason")
+  /// Soft deletion: hidden everywhere, kept for the audit trail until retention ends.
+  deletedAt           DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  deletedBy           String?            @map("deleted_by") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Restrict)
+
+  @@index([jobId, createdAt])
+  @@index([tenantId, status])
+  @@map("evidence_files")
+}
+
+// ---------------------------------------------------------------------------
+// F9: notifications (spec §17)
+// ---------------------------------------------------------------------------
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  READ
+  FAILED
+  SKIPPED
+}
+
+/// One message to one person on one channel. Also the delivery history.
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  tenantId  String              @map("tenant_id") @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  channel   NotificationChannel
+  eventType String              @map("event_type")
+  status    NotificationStatus  @default(PENDING)
+  /// What to show: { params, link }. No secrets.
+  payload   Json
+  /// The same event never notifies the same person twice on one channel.
+  dedupeKey String?             @map("dedupe_key")
+  attempts  Int                 @default(0)
+  error     String?
+  sentAt    DateTime?           @map("sent_at") @db.Timestamptz(6)
+  readAt    DateTime?           @map("read_at") @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, channel, dedupeKey])
+  @@index([tenantId, userId, channel, createdAt])
+  @@index([status, createdAt])
+  @@map("notifications")
+}
+
+/// A person's choice to turn one event off (or on) for one channel.
+model NotificationPreference {
+  id        String              @id @default(uuid()) @db.Uuid
+  tenantId  String              @map("tenant_id") @db.Uuid
+  userId    String              @map("user_id") @db.Uuid
+  eventType String              @map("event_type")
+  channel   NotificationChannel
+  enabled   Boolean
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId, eventType, channel])
+  @@map("notification_preferences")
 }

@@ -26,6 +26,21 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     const invite = (await a.post('/api/v1/users', { email: 'a-invitee@example.com', roleId: role }))
       .body.data.id;
 
+    const checklist = (
+      await a.post('/api/v1/checklists', { name: 'A list', items: [{ label: 'Check' }] })
+    ).body.data.id;
+    const jobType = (await a.post('/api/v1/job-types', { name: 'A type' })).body.data.id;
+    const job = (
+      await a.post('/api/v1/jobs', {
+        customerId: customer,
+        title: 'A job',
+        checklistTemplateId: checklist,
+        scheduledStart: '2030-01-07T03:30:00.000Z',
+        scheduledEnd: '2030-01-07T05:30:00.000Z',
+        assigneeIds: [staff.userId],
+      })
+    ).body.data;
+
     // One of company A's audit records.
     const event = (await a.get(`/api/v1/activity?entityType=customer&entityId=${customer}`)).body
       .data[0].id;
@@ -41,6 +56,12 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
       `/api/v1/customers/${customer}/activity`,
       `/api/v1/users/${staff.userId}/activity`,
       `/api/v1/activity/${event}`,
+      `/api/v1/jobs/${job.id}`,
+      `/api/v1/jobs/${job.id}/activity`,
+      `/api/v1/jobs/${job.id}/comments`,
+      `/api/v1/jobs/${job.id}/checklist`,
+      `/api/v1/jobs/${job.id}/evidence`,
+      `/api/v1/checklists/${checklist}`,
     ];
     for (const url of reads) expect((await b.get(url)).status, url).toBe(404);
 
@@ -53,6 +74,28 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect((await b.post(`/api/v1/customers/${customer}/notes`, { body: 'x' })).status).toBe(404);
     expect((await b.post(`/api/v1/customers/${customer}/anonymize`)).status).toBe(404);
     expect((await b.post(`/api/v1/invitations/${invite}/revoke`)).status).toBe(404);
+    const bJob = (path: string, body: object = {}) => b.post(`/api/v1/jobs/${job.id}${path}`, body);
+    expect((await bJob('/transitions', { to: 'CANCELLED', reason: 'Not yours' })).status).toBe(404);
+    expect((await bJob('/assignments', { userIds: [], reason: 'Not yours' })).status).toBe(404);
+    expect((await bJob('/comments', { body: 'x' })).status).toBe(404);
+    expect((await bJob('/tasks', { title: 'x' })).status).toBe(404);
+    expect(
+      (
+        await bJob('/evidence/upload-url', {
+          fileName: 'a.png',
+          mediaType: 'image/png',
+          sizeBytes: 10,
+        })
+      ).status,
+    ).toBe(404);
+    expect((await b.patch(`/api/v1/jobs/${job.id}`, { title: 'x' })).status).toBe(404);
+    expect((await b.patch(`/api/v1/job-types/${jobType}`, { name: 'x' })).status).toBe(404);
+    expect(
+      (await b.put(`/api/v1/checklists/${checklist}`, { name: 'x', items: [{ label: 'x' }] }))
+        .status,
+    ).toBe(404);
+    // Using A's customer, checklist or staff in a B job is refused.
+    expect((await b.post('/api/v1/jobs', { customerId: customer, title: 'x' })).status).toBe(404);
     expect(
       (await b.post(`/api/v1/activity/${event}/corrections`, { reason: 'Not yours to correct' }))
         .status,
@@ -70,6 +113,19 @@ describe.skipIf(process.env.DB_TESTS !== '1')('tenant isolation over HTTP (AC-02
     expect(await ids('/api/v1/roles')).not.toContain(role);
     expect(await ids('/api/v1/customers')).not.toContain(customer);
     expect(await ids('/api/v1/invitations')).not.toContain(invite);
+    expect(await ids('/api/v1/jobs')).not.toContain(job.id);
+    expect(await ids('/api/v1/job-types')).not.toContain(jobType);
+    expect(await ids('/api/v1/checklists')).not.toContain(checklist);
+    expect(await ids('/api/v1/notifications')).toEqual([]);
+    const cal = (
+      await b.get('/api/v1/scheduling/calendar?from=2030-01-06T00:00:00Z&to=2030-01-08T00:00:00Z')
+    ).body.data;
+    expect(cal.jobs).toEqual([]);
+    expect(
+      (
+        await b.get('/api/v1/scheduling/staff?from=2030-01-06T00:00:00Z&to=2030-01-08T00:00:00Z')
+      ).body.data.map((l: { userId: string }) => l.userId),
+    ).not.toContain(staff.userId);
     expect((await b.agent.get('/api/v1/customers/export')).text).not.toContain('A customer');
     // B's audit log never shows A's records, even when asked for them by id.
     expect(await ids('/api/v1/activity')).not.toContain(event);
