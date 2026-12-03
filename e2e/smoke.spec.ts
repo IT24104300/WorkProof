@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { SIGNED_OUT } from './helpers';
+import { SIGNED_OUT, apiCall } from './helpers';
 
 /**
  * Smoke tests: the shell, navigation rules (spec §5) and PWA basics. Signed-in
@@ -75,9 +75,21 @@ test.describe('desktop company console', () => {
   });
 
   test('detail pages show status, owner, next action and activity', async ({ page }) => {
-    await page.goto('/app/jobs/J-1001');
-    for (const label of ['Status', 'Owner', 'Next action']) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
+    await page.goto('/app/overview');
+    const customer = await apiCall(page, 'POST', '/customers', {
+      customerType: 'BUSINESS',
+      name: 'Smoke Ltd',
+    });
+    const job = await apiCall<{ id: string; number: string }>(page, 'POST', '/jobs', {
+      customerId: customer.id,
+      title: 'Smoke test job',
+    });
+    // Job numbers work in the address too.
+    await page.goto(`/app/jobs/${job.number}`);
+    await expect(page).toHaveURL(new RegExp(`/app/jobs/${job.id}`));
+    // On a job, the "owner" fact is the people doing it.
+    for (const label of ['Status', 'People', 'Next action']) {
+      await expect(page.getByRole('term').filter({ hasText: label }).first()).toBeVisible();
     }
     await expect(page.getByRole('heading', { name: 'Activity' })).toBeVisible();
   });

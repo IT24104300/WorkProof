@@ -156,7 +156,6 @@ export function CustomerList({
 
 function AddCustomerForm({ onCancel }: { onCancel: () => void }) {
   const t = useTranslations('customers');
-  const router = useRouter();
   const { busy, formError, fieldErrors, run } = useApiForm();
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -164,8 +163,9 @@ function AddCustomerForm({ onCancel }: { onCancel: () => void }) {
     const fields = readCustomerFields(new FormData(e.currentTarget));
     void run(async () => {
       const created = await api.post<Customer>('/customers', fields);
-      // Straight to the new customer, where sites and contacts are added.
-      router.push(`/app/customers/${created.id}`);
+      // Straight to the new customer, where sites and contacts are added. A full page
+      // load: in-app navigation right after a save has proved unreliable.
+      window.location.assign(`/app/customers/${created.id}`);
     });
   }
 

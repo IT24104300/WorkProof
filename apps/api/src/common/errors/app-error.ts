@@ -26,6 +26,8 @@ const STATUS: Record<ErrorCode, number> = {
 export interface ErrorDetail {
   field?: string;
   issue: string;
+  /** Extra facts for the client, e.g. which jobs clash with a new schedule. */
+  meta?: Record<string, unknown>;
 }
 
 /** An expected error. Its message is safe to show to the user. */

@@ -19,6 +19,10 @@ export const ACTION_GROUPS = [
   'invitation',
   'role',
   'customer',
+  'job',
+  'evidence',
+  'job_type',
+  'checklist',
   'activity',
 ] as const;
 

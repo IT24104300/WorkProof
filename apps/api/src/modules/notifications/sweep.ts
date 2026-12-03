@@ -1,0 +1,76 @@
+import { prisma, withTenant } from '@workproof/db';
+import { SCHEDULED_WORK_STATUSES } from '@workproof/shared';
+import { activeMembersWith } from '../../common/members';
+import { logger } from '../../common/logger';
+import { deliverEmails, queueNotifications, retryFailedEmails } from './notifications.service';
+
+/**
+ * Periodic work that is not caused by a request (spec §17):
+ * - "Job overdue": scheduled work whose end time has passed without being
+ *   submitted notifies its assignees and the managers, once per schedule;
+ * - failed notification emails are retried with a growing wait.
+ * Each company is handled inside its own tenant scope.
+ */
+export async function runSweeps(opts: { now?: Date; tenantIds?: string[] } = {}) {
+  const now = opts.now ?? new Date();
+  const tenants = await prisma.tenant.findMany({
+    where: { status: 'ACTIVE', ...(opts.tenantIds ? { id: { in: opts.tenantIds } } : {}) },
+    select: { id: true },
+  });
+  for (const { id: tenantId } of tenants) {
+    try {
+      const emails = await withTenant(tenantId, async (tx) => {
+        const overdue = await tx.job.findMany({
+          where: {
+            status: { in: [...SCHEDULED_WORK_STATUSES] },
+            scheduledEnd: { lt: now },
+            overdueNotifiedAt: null,
+          },
+          include: { assignments: { where: { assignmentStatus: { not: 'REMOVED' } } } },
+          take: 200,
+        });
+        const ids: string[] = [];
+        for (const job of overdue) {
+          // Claim the job first so two API instances never both send it.
+          const { count } = await tx.job.updateMany({
+            where: { id: job.id, overdueNotifiedAt: null },
+            data: { overdueNotifiedAt: now },
+          });
+          if (count === 0) continue;
+          const managers = await activeMembersWith(
+            tenantId,
+            ['job.assign', 'job.close'],
+            job.branchId,
+            tx,
+          );
+          ids.push(
+            ...(await queueNotifications(tx, {
+              tenantId,
+              eventType: 'job.overdue',
+              userIds: [...job.assignments.map((a) => a.userId), ...managers],
+              payload: {
+                jobId: job.id,
+                jobNumber: job.jobNumber,
+                title: job.title,
+                scheduledStart: job.scheduledStart?.toISOString() ?? null,
+              },
+              dedupeKey: `job.overdue:${job.id}:${job.scheduledEnd?.toISOString()}`,
+            })),
+          );
+        }
+        return ids;
+      });
+      await deliverEmails(tenantId, emails);
+      await retryFailedEmails(tenantId);
+    } catch (err) {
+      logger.error({ err: (err as Error).message, tenantId }, 'notification sweep failed');
+    }
+  }
+}
+
+/** Runs the sweep every few minutes in the API process (not in tests). */
+export function startSweeps(everyMs = 5 * 60_000) {
+  const timer = setInterval(() => void runSweeps(), everyMs);
+  timer.unref();
+  return timer;
+}

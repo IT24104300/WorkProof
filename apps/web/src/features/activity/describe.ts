@@ -45,6 +45,12 @@ export function recordHref(entityType: string, entityId: string): string | null 
       return '/app/team';
     case 'tenant':
       return '/app/settings/company';
+    case 'job':
+      return `/app/jobs/${entityId}`;
+    case 'job_type':
+      return '/app/settings/job-types';
+    case 'checklist':
+      return '/app/settings/checklists';
     default:
       return null;
   }

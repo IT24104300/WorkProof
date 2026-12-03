@@ -12,7 +12,17 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
+  /**
+   * Where evidence files are kept (spec §15): "s3" (any S3-compatible private bucket,
+   * required in staging and production) or "local" (a folder on this machine, for
+   * development and tests only). Either way files are reached only through short-lived
+   * signed links.
+   */
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  /** Folder for the local driver. */
+  STORAGE_DIR: z.string().default('.storage'),
   S3_ENDPOINT: z.string().url().optional(),
+  S3_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().default('workproof-evidence'),
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
@@ -50,6 +60,11 @@ function loadEnv(): Env {
   // spec §14 breached-password controls: on by default in staging and production.
   if (!process.env.BREACHED_PASSWORD_CHECK && ['staging', 'production'].includes(data.APP_ENV)) {
     data.BREACHED_PASSWORD_CHECK = 'hibp';
+  }
+  if (data.STORAGE_DRIVER === 'local' && ['staging', 'production'].includes(data.APP_ENV)) {
+    throw new Error(
+      'Invalid environment variables:\n  - STORAGE_DRIVER: use s3 outside local development',
+    );
   }
   return data;
 }

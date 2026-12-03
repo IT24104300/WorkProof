@@ -6,13 +6,14 @@ import {
   CircleDot,
   Clock,
   Hourglass,
+  PauseCircle,
   PlayCircle,
   RotateCcw,
   Send,
   UserCheck,
   type LucideIcon,
 } from 'lucide-react';
-import { getTranslations } from 'next-intl/server';
+import { useTranslations } from 'next-intl';
 import type { JobStatus } from '@workproof/shared';
 import { cn } from '@/lib/utils';
 
@@ -34,6 +35,7 @@ const JOB: Record<JobStatus, { icon: LucideIcon; tone: Tone }> = {
   ASSIGNED: { icon: UserCheck, tone: 'info' },
   ACCEPTED: { icon: CircleDot, tone: 'info' },
   IN_PROGRESS: { icon: PlayCircle, tone: 'progress' },
+  ON_HOLD: { icon: PauseCircle, tone: 'attention' },
   SUBMITTED: { icon: Send, tone: 'progress' },
   AWAITING_APPROVAL: { icon: Hourglass, tone: 'attention' },
   REWORK_REQUIRED: { icon: RotateCcw, tone: 'danger' },
@@ -43,8 +45,9 @@ const JOB: Record<JobStatus, { icon: LucideIcon; tone: Tone }> = {
 };
 
 /** Job status pill. Quote and invoice badges reuse the same pattern in F12. */
-export async function JobStatusBadge({ status }: { status: JobStatus }) {
-  const t = await getTranslations('status.job');
+/** Works in server and client components alike. */
+export function JobStatusBadge({ status }: { status: JobStatus }) {
+  const t = useTranslations('status.job');
   const { icon: Icon, tone } = JOB[status];
   return (
     <span

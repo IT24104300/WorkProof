@@ -10,6 +10,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3",
+    "@aws-sdk/s3-request-presigner": "^3",
     "@node-rs/argon2": "^2.0.0",
     "@prisma/client": "^6.0.0",
     "@workproof/db": "workspace:*",

@@ -1,7 +1,11 @@
 import { WifiOff } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
+import { OfflineJobs } from '@/features/staff/components/OfflineJobs';
 
-/** Shown by the service worker (public/sw.js) when a page is opened without a connection. */
+/**
+ * Shown by the service worker (public/sw.js) when a page is opened without a
+ * connection, with the jobs and waiting changes kept on this phone (AC-12).
+ */
 export default async function OfflinePage() {
   const t = await getTranslations('offlinePage');
 
@@ -17,6 +21,7 @@ export default async function OfflinePage() {
         >
           {t('retry')}
         </a>
+        <OfflineJobs />
       </div>
     </main>
   );

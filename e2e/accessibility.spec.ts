@@ -10,7 +10,15 @@ import { SIGNED_OUT } from './helpers';
  */
 const PAGES = [
   '/app/overview',
-  '/app/jobs/J-1001',
+  '/app/jobs',
+  '/app/jobs/new',
+  '/app/calendar',
+  '/app/dispatch',
+  '/app/approvals',
+  '/app/notifications',
+  '/app/settings/job-types',
+  '/app/settings/checklists',
+  '/app/settings/notifications',
   '/app/search?q=boiler',
   '/app/onboarding',
   '/app/settings/company',
@@ -23,6 +31,9 @@ const PAGES = [
   '/app/settings/users',
   '/staff',
   '/staff/capture',
+  '/staff/calendar',
+  '/staff/profile',
+  '/staff/notifications',
   '/portal/jobs',
   '/admin',
   '/offline',
@@ -85,14 +96,14 @@ test('every page has a skip link to the main content', async ({ page }) => {
 test('staff app shows an offline banner when the connection drops', async ({ page, context }) => {
   await page.goto('/staff');
   await expect(
-    page.getByText('You are offline. Changes will sync when you reconnect.'),
+    page.getByText('You are offline. Your changes are kept on this phone.'),
   ).toBeHidden();
   await context.setOffline(true);
   await expect(
-    page.getByText('You are offline. Changes will sync when you reconnect.'),
+    page.getByText('You are offline. Your changes are kept on this phone.'),
   ).toBeVisible();
   await context.setOffline(false);
   await expect(
-    page.getByText('You are offline. Changes will sync when you reconnect.'),
+    page.getByText('You are offline. Your changes are kept on this phone.'),
   ).toBeHidden();
 });

@@ -1,5 +1,33 @@
-import { PagePlaceholder } from '@/components/shared/PagePlaceholder';
+import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
+import { NewJobForm } from '@/features/jobs/components/NewJobForm';
+import { jobFormData } from '@/features/jobs/server';
+import { requireSession } from '@/lib/require-session';
 
-export default function Page() {
-  return <PagePlaceholder />;
+export const metadata: Metadata = { title: 'New job' };
+
+/** Create a job from the staff app (for people allowed to create jobs). */
+export default async function StaffNewJobPage() {
+  const me = await requireSession();
+  const t = await getTranslations('jobs.form');
+  const perms = me.membership?.permissions ?? [];
+  if (!perms.includes('job.create')) {
+    return (
+      <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+        {t('notAllowed')}
+      </p>
+    );
+  }
+  const data = await jobFormData(perms, me.activeTenant.timezone);
+  return (
+    <div className="space-y-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{t('pageTitle')}</h1>
+      <NewJobForm
+        {...data}
+        timeZone={me.activeTenant.timezone}
+        canAssign={perms.includes('job.assign')}
+        doneBase="/staff/jobs"
+      />
+    </div>
+  );
 }

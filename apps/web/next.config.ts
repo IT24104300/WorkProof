@@ -7,6 +7,13 @@ const isDev = process.env.NODE_ENV !== 'production';
 const appUrl = process.env.APP_URL ?? 'http://localhost:3000';
 const apiOrigin = new URL(process.env.API_URL ?? 'http://localhost:4000').origin;
 const httpsOnly = appUrl.startsWith('https://');
+/**
+ * Evidence storage (F10): with the S3 driver, signed view and upload links point at
+ * the bucket, so the browser must be allowed to load from and upload to it.
+ */
+const storageOrigin = process.env.STORAGE_PUBLIC_ORIGIN
+  ? new URL(process.env.STORAGE_PUBLIC_ORIGIN).origin
+  : '';
 
 /**
  * Content Security Policy (spec §19). Scripts and styles may only come from this
@@ -18,10 +25,11 @@ const csp = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
   "style-src 'self' 'unsafe-inline'",
-  // Evidence thumbnails come through signed storage URLs; F10 adds the storage origin here.
-  "img-src 'self' data: blob:",
+  // Evidence previews come through short-lived signed storage links.
+  `img-src 'self' data: blob: ${storageOrigin}`.trim(),
+  `media-src 'self' blob: ${storageOrigin}`.trim(),
   "font-src 'self'",
-  `connect-src 'self' ${apiOrigin}${isDev ? ' ws:' : ''}`,
+  `connect-src 'self' ${apiOrigin}${storageOrigin ? ` ${storageOrigin}` : ''}${isDev ? ' ws:' : ''}`,
   "worker-src 'self'",
   "manifest-src 'self'",
   "frame-ancestors 'none'",

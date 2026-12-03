@@ -1,5 +1,38 @@
-import { PagePlaceholder } from '@/components/shared/PagePlaceholder';
+import type { Metadata } from 'next';
+import { redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { NewJobForm } from '@/features/jobs/components/NewJobForm';
+import { jobFormData } from '@/features/jobs/server';
+import { requireSession } from '@/lib/require-session';
 
-export default function Page() {
-  return <PagePlaceholder />;
+export const metadata: Metadata = { title: 'New job' };
+
+/** Create a job (spec F5: /app/jobs/new). */
+export default async function NewJobPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ customerId?: string }>;
+}) {
+  const me = await requireSession();
+  const perms = me.membership?.permissions ?? [];
+  if (!perms.includes('job.create')) redirect('/app/jobs');
+  const t = await getTranslations('jobs.form');
+  const { customerId } = await searchParams;
+  const data = await jobFormData(perms, me.activeTenant.timezone);
+
+  return (
+    <div className="max-w-3xl space-y-4">
+      <PageHeader title={t('pageTitle')} description={t('pageDescription')} />
+      <NewJobForm
+        {...data}
+        timeZone={me.activeTenant.timezone}
+        canAssign={perms.includes('job.assign')}
+        defaultCustomerId={
+          customerId && /^[0-9a-f-]{36}$/i.test(customerId) ? customerId : undefined
+        }
+        doneBase="/app/jobs"
+      />
+    </div>
+  );
 }

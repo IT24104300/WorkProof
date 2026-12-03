@@ -7,6 +7,8 @@
 export interface ApiErrorDetail {
   field?: string;
   issue: string;
+  /** Extra facts, e.g. the job a new schedule clashes with. */
+  meta?: Record<string, unknown>;
 }
 
 /** The spec §13 error shape, as a throwable error. */
@@ -32,13 +34,26 @@ export class ApiError extends Error {
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
-async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
+export interface RequestOptions {
+  /** Sent as Idempotency-Key: a replay of the same request acts only once (offline queue). */
+  idempotencyKey?: string;
+}
+
+async function request<T>(
+  method: Method,
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api/v1${path}`, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers: {
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -68,4 +83,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
+  /** Any method, with options such as an idempotency key. */
+  send: <T>(method: Method, path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(method, path, body, options),
 };

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
 
 /** Signed-out browser state, for pages that must be seen without a session. */
 export const SIGNED_OUT = { cookies: [], origins: [] };
@@ -19,4 +20,30 @@ export function newCompany() {
     businessCategory: 'cleaning',
     acceptTerms: true,
   };
+}
+
+/**
+ * Calls the API from inside the signed-in page (same origin, same cookies), for
+ * setting up data quickly. Returns the response's data, or throws with its error.
+ */
+export async function apiCall<T = { id: string }>(
+  page: Page,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const res = await page.evaluate(
+    async ([m, p, b]) => {
+      const r = await fetch(`/api/v1${p}`, {
+        method: m,
+        headers: b === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: b === undefined ? undefined : JSON.stringify(b),
+      });
+      return { status: r.status, json: await r.json().catch(() => null) };
+    },
+    [method, path, body] as const,
+  );
+  if (res.status >= 300)
+    throw new Error(`${method} ${path} -> ${res.status} ${JSON.stringify(res.json)}`);
+  return (res.json as { data: T }).data;
 }
