@@ -1,11 +1,108 @@
-import { PagePlaceholder } from '@/components/shared/PagePlaceholder';
+import type { Metadata } from 'next';
+import { notFound, redirect } from 'next/navigation';
+import { getTranslations } from 'next-intl/server';
 import { RecordDetail } from '@/components/shared/RecordDetail';
+import { ChecklistForm } from '@/features/jobs/components/ChecklistForm';
+import { JobActions } from '@/features/jobs/components/JobActions';
+import {
+  LiveJobPeople,
+  LiveJobStatus,
+  LiveNextAction,
+} from '@/features/jobs/components/JobHeaderFacts';
+import { JobOverview } from '@/features/jobs/components/JobOverview';
+import { JobTabs } from '@/features/jobs/components/JobTabs';
+import { CommentsPanel, Panel, TasksPanel } from '@/features/jobs/components/JobWorkPanels';
+import { canRecordWork } from '@/features/jobs/rules';
+import { PeoplePanel } from '@/features/jobs/components/PeoplePanel';
+import { jobPageData } from '@/features/jobs/server';
+import type { JobSummary } from '@/features/jobs/types';
+import { requireSession } from '@/lib/require-session';
+import { serverGet } from '@/lib/server-api';
 
-export default async function Page({ params }: { params: Promise<{ jobId: string }> }) {
+export const metadata: Metadata = { title: 'Job' };
+
+/** One job (spec F5: /app/jobs/[jobId]): summary, actions, people, tasks, checklist, comments, timeline. */
+export default async function JobPage({ params }: { params: Promise<{ jobId: string }> }) {
+  const me = await requireSession();
+  const t = await getTranslations('jobs');
   const { jobId } = await params;
+  const perms = me.membership?.permissions ?? [];
+  const timeZone = me.activeTenant.timezone;
+
+  // Job numbers work in the address too: /app/jobs/J-1001 opens that job.
+  if (/^J-\d{1,10}$/i.test(jobId)) {
+    const found = await serverGet<JobSummary[]>(`/jobs?q=${encodeURIComponent(jobId)}&limit=1`);
+    if (found?.[0]) redirect(`/app/jobs/${found[0].id}`);
+    notFound();
+  }
+
+  const data = await jobPageData(jobId, perms, timeZone);
+  if (!data) notFound();
+  const { job, events, comments, checklist, staff } = data;
+  const canUpdate = perms.includes('job.update');
+
   return (
-    <RecordDetail kind="job" id={jobId}>
-      <PagePlaceholder nested />
+    <RecordDetail
+      kind="job"
+      id={job.id}
+      title={`${job.number} · ${job.title}`}
+      labels={{ owner: t('people.title') }}
+      status={<LiveJobStatus job={job} />}
+      owner={<LiveJobPeople job={job} />}
+      nextAction={<LiveNextAction job={job} />}
+      events={events}
+      fullLogHref={`/app/jobs/${job.id}/activity`}
+    >
+      <div className="space-y-4">
+        <JobTabs
+          jobId={job.id}
+          active="details"
+          evidenceCount={job.evidenceCount}
+          showApproval={job.approvalPolicy !== 'NONE'}
+        />
+        <Panel title={t('actions')}>
+          <JobActions
+            job={job}
+            mode="company"
+            userId={me.user.id}
+            canOverride={perms.includes('job.close')}
+          />
+        </Panel>
+        <JobOverview
+          job={job}
+          timeZone={timeZone}
+          canEdit={canUpdate}
+          userId={me.user.id}
+          mode="company"
+          customerHref={
+            perms.includes('customer.read') ? `/app/customers/${job.customer.id}` : undefined
+          }
+        />
+        <PeoplePanel
+          job={job}
+          staff={staff}
+          canAssign={perms.includes('job.assign')}
+          userId={me.user.id}
+          timeZone={timeZone}
+        />
+        <TasksPanel job={job} mode="company" userId={me.user.id} canUpdate={canUpdate} />
+        <Panel title={t('checklist.title')}>
+          <ChecklistForm
+            job={job}
+            checklist={checklist}
+            mode="company"
+            userId={me.user.id}
+            editable={canRecordWork(job, canUpdate)}
+          />
+        </Panel>
+        <CommentsPanel
+          job={job}
+          comments={comments}
+          mode="company"
+          userId={me.user.id}
+          timeZone={timeZone}
+        />
+      </div>
     </RecordDetail>
   );
 }

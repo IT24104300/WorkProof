@@ -126,13 +126,14 @@ export default async function ActivityLogPage({
         </label>
         <div className="flex items-end gap-2">
           <Button type="submit">{t('apply')}</Button>
+          {/* A plain link: clearing always loads the page fresh. */}
           {filtered && (
-            <Link
+            <a
               href="/app/settings/activity"
               className="inline-flex h-touch items-center rounded-md border px-4 text-sm font-medium hover:bg-muted"
             >
               {t('clear')}
-            </Link>
+            </a>
           )}
         </div>
       </form>
