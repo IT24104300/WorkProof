@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
+import { ApprovalPanel, type ApprovalView } from '@/features/approvals/components/ApprovalPanel';
 import { EvidenceGallery } from '@/features/evidence/components/EvidenceGallery';
 import { ChecklistForm } from '@/features/jobs/components/ChecklistForm';
 import { JobActions } from '@/features/jobs/components/JobActions';
@@ -16,7 +17,7 @@ export const metadata: Metadata = { title: 'Review work' };
 /**
  * Review submitted work (spec F5: /app/jobs/[jobId]/approval): the checklist
  * answers and the evidence side by side, then approve or send back with a reason.
- * Customer approval links arrive with F11; this is the company's own review.
+ * Approval requests (F11) are listed with who decided, when and on which submission.
  */
 export default async function JobApprovalPage({ params }: { params: Promise<{ jobId: string }> }) {
   const me = await requireSession();
@@ -26,13 +27,14 @@ export default async function JobApprovalPage({ params }: { params: Promise<{ jo
   const job = await serverGet<Job>(`/jobs/${jobId}`);
   if (!job) notFound();
   const perms = me.membership?.permissions ?? [];
-  const [checklist, evidence] = await Promise.all([
+  const [checklist, evidence, approvals] = await Promise.all([
     serverGet<JobChecklist>(`/jobs/${jobId}/checklist`).then(
       (c) => c ?? { template: null, items: [] },
     ),
     perms.includes('evidence.read')
       ? serverGet<Evidence[]>(`/jobs/${jobId}/evidence`).then((e) => e ?? [])
       : Promise.resolve([] as Evidence[]),
+    serverGet<ApprovalView[]>(`/jobs/${jobId}/approvals`).then((a) => a ?? []),
   ]);
 
   return (
@@ -50,6 +52,16 @@ export default async function JobApprovalPage({ params }: { params: Promise<{ jo
           userId={me.user.id}
           canOverride={false}
           only={['COMPLETED', 'REWORK_REQUIRED']}
+        />
+      </Panel>
+      <Panel title={t('requests')}>
+        <ApprovalPanel
+          jobId={job.id}
+          approvals={approvals}
+          timeZone={me.activeTenant.timezone}
+          canRequest={perms.includes('approval.request')}
+          canOverride={perms.includes('approval.override')}
+          awaiting={job.status === 'AWAITING_APPROVAL'}
         />
       </Panel>
       <Panel title={t('checklist')}>

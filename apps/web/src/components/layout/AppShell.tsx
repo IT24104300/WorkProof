@@ -30,7 +30,7 @@ export async function AppShell({ surface, children }: { surface: Surface; childr
       </a>
 
       {side && (
-        <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r bg-muted/30 md:flex">
+        <aside className="sticky top-0 hidden h-dvh print:hidden w-60 shrink-0 flex-col overflow-y-auto border-r bg-muted/30 md:flex">
           <div className="flex h-14 items-center border-b px-4">
             <Logo href={home} />
           </div>
@@ -46,7 +46,11 @@ export async function AppShell({ surface, children }: { surface: Surface; childr
         </main>
       </div>
 
-      <BottomNav surface={surface} access={access} className={side ? 'md:hidden' : undefined} />
+      <BottomNav
+        surface={surface}
+        access={access}
+        className={side ? 'md:hidden print:hidden' : 'print:hidden'}
+      />
     </div>
   );
 }
