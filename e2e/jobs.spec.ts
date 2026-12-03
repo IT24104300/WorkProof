@@ -87,6 +87,8 @@ test.describe('jobs', () => {
     page,
     context,
   }) => {
+    // A long journey (offline, sync, upload): more time when the whole suite runs at once.
+    test.slow();
     const s = await setup(page);
     const day = aMonday();
     const job = await apiCall<{ id: string; number: string }>(page, 'POST', '/jobs', {

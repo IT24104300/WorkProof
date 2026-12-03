@@ -29,6 +29,17 @@ const PAGES = [
   '/app/settings/activity',
   '/app/customers',
   '/app/settings/users',
+  '/app/quotes',
+  '/app/quotes?new',
+  '/app/invoices',
+  '/app/invoices?new',
+  '/app/payments',
+  '/app/expenses',
+  '/app/reports',
+  '/app/reports?report=financial',
+  '/app/reports?report=receivables',
+  '/app/settings/integrations',
+  '/app/settings/subscription',
   '/staff',
   '/staff/capture',
   '/staff/calendar',
@@ -46,6 +57,7 @@ const PUBLIC_PAGES = [
   '/forgot-password',
   '/reset-password?token=x',
   '/legal/terms',
+  '/approve/not-a-real-link-0000000000000',
 ];
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
